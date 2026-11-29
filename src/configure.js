@@ -5,7 +5,7 @@ import { installPath, validPassword, verifyInstallationPassword } from './instal
 import { languages, flagsFor, namesFor } from './languages.js';
 import { diagnosticsName, emptyResult, shortlistLimit, subtitleSelection } from './lookup.js';
 import { matchReason, parseVideoId, streamMatchDescription } from './match.js';
-import { InvalidSettings, fields, isLive, matchLabelPositions, setupRequirements } from './settings.js';
+import { InvalidSettings, fields, isLive, matchLabelPositions, setupRequirements, streamSourceTimeoutSeconds } from './settings.js';
 
 const maxFormSize = 32 * 1024;
 const fieldsScript = readFileSync(new URL('./configure-fields.js', import.meta.url));
@@ -232,6 +232,7 @@ function languageField(selected) {
 
 function page(config, csrf, { error = '', saved = false, basePath = '', signup = false } = {}) {
   const { settings } = config;
+  const { min, max, default: defaultTimeout } = streamSourceTimeoutSeconds;
   const live = isLive(config);
   const examples = matchExamples(config.languages?.[0] ?? 'el');
   const ready = live ? 'Ready to match subtitles for movies and episodes.'
@@ -296,6 +297,13 @@ ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
     </div>
     <details class="disclosure advanced">
       <summary>Advanced options</summary>
+      <div class="field">
+        <label for="STREAM_SOURCE_TIMEOUT_SECONDS">Stream source timeout (seconds)</label>
+        <input id="STREAM_SOURCE_TIMEOUT_SECONDS" name="STREAM_SOURCE_TIMEOUT_SECONDS" type="number"
+          min="${min}" max="${max}" step="1" value="${settings.STREAM_SOURCE_TIMEOUT_SECONDS}" placeholder="${defaultTimeout}"
+          aria-describedby="stream-source-timeout-help">
+        <p class="help" id="stream-source-timeout-help">How long to wait for each stream source. Use ${min}–${max} seconds. Leave blank to use ${defaultTimeout} seconds.</p>
+      </div>
       <div class="field">
         <label for="STREAM_LIST">Results to show in Stremio</label>
         <select id="STREAM_LIST" name="STREAM_LIST">
@@ -436,6 +444,7 @@ function formSettings(form) {
     else if (form.get('clear_' + name) === '1') patch[name] = '';
   }
   if (form.has('LANGUAGES')) patch.LANGUAGES = form.getAll('LANGUAGES').filter(Boolean).join(',');
+  if (form.has('STREAM_SOURCE_TIMEOUT_SECONDS')) patch.STREAM_SOURCE_TIMEOUT_SECONDS = form.get('STREAM_SOURCE_TIMEOUT_SECONDS');
   if (form.has('STREAM_LIST')) patch.STREAM_LIST = form.get('STREAM_LIST');
   if (form.has('EXACT_MATCH_POSITION')) patch.EXACT_MATCH_POSITION = form.get('EXACT_MATCH_POSITION');
   return patch;

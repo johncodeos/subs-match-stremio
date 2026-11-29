@@ -34,6 +34,8 @@ Subs Match sits between your stream add-on and Stremio. It ranks playable stream
 
 For a new hosted installation, add a stream add-on manifest and at least one subtitle provider API key, choose your languages, and set a configuration password. Select **Continue to install**, then **Install in Stremio**. In Stremio Web, you can also use **Copy install link** and paste it into **Addons → Add addon**. [Hosted Configure page](https://subsmatch.johncodeos.com/configure)
 
+Under **Configure → Advanced options**, set **Stream source timeout (seconds)** when installing or editing Subs Match. It defaults to 15 seconds per stream source and accepts whole numbers from 1 to 30.
+
 **Upgrading from Greek Sub Match.** Subs Match v0.4.0 uses a new Stremio add-on ID. If **Addons → Installed** still shows **Greek Sub Match**, open **Configure** on that entry and unlock your existing settings. Use its install link to add **Subs Match**. Once **Subs Match** appears in Stremio, uninstall **Greek Sub Match** to avoid duplicate streams. Reusing your existing installation preserves your stream sources, keys, and saved subtitle timings.
 
 ### Show Subs Match first

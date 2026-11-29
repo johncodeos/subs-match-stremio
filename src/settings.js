@@ -19,6 +19,8 @@ export const matchLabelPositions = {
   end: 'End'
 };
 
+export const streamSourceTimeoutSeconds = { default: 15, min: 1, max: 30 };
+
 export const setupRequirements = {
   streams: 'Add at least one stream add-on link.',
   providers: 'Add at least one subtitle API key.'
@@ -65,6 +67,15 @@ export function readConfig(env) {
     }
   }
 
+  const { min, max, default: defaultTimeout } = streamSourceTimeoutSeconds;
+  const timeoutValue = env.STREAM_SOURCE_TIMEOUT_SECONDS ?? '';
+  const timeoutSeconds = typeof timeoutValue === 'string' && /^\d*$/.test(timeoutValue)
+    ? Number(timeoutValue || defaultTimeout) : NaN;
+  if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < min || timeoutSeconds > max) {
+    throw new InvalidSettings(`Stream source timeout must be a whole number from ${min} to ${max} seconds.`);
+  }
+  settings.STREAM_SOURCE_TIMEOUT_SECONDS = String(timeoutSeconds);
+
   settings.LANGUAGES = env.LANGUAGES ?? languageCodes.join(',');
   let languages;
   try {
@@ -105,7 +116,8 @@ export function readConfig(env) {
   const subsourceKey = settings.SUBSOURCE_API_KEY;
   return {
     settings, manifestUrls, apiKey, openSubtitlesKey, subsourceKey, publicUrl, host, port, languages,
-    shortlist: settings.STREAM_LIST === 'shortlist', matchLabelPosition: settings.EXACT_MATCH_POSITION
+    streamSourceTimeoutMs: timeoutSeconds * 1000, shortlist: settings.STREAM_LIST === 'shortlist',
+    matchLabelPosition: settings.EXACT_MATCH_POSITION
   };
 }
 
@@ -120,7 +132,9 @@ export async function openSettings(env, file, { shared = false, requireExisting 
   }
 
   const merged = { ...env };
-  for (const key of [...Object.keys(fields), 'STREAM_LIST', 'EXACT_MATCH_POSITION', 'LANGUAGES']) if (Object.hasOwn(saved, key)) merged[key] = saved[key];
+  for (const key of [...Object.keys(fields), 'STREAM_SOURCE_TIMEOUT_SECONDS', 'STREAM_LIST', 'EXACT_MATCH_POSITION', 'LANGUAGES']) {
+    if (Object.hasOwn(saved, key)) merged[key] = saved[key];
+  }
   if (saved.installation != null && !validInstallation(saved.installation)) throw new Error('Invalid installation settings.');
   let current = { ...readConfig(merged), installation: saved.installation };
   let pending = Promise.resolve();

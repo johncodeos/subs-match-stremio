@@ -3,6 +3,7 @@ import { createEmbeddedProbe, filenameLanguageHints } from './embedded.js';
 import { cached, fetchJson } from './http.js';
 import { namesFor } from './languages.js';
 import { createStreamMatcher, parseVideoId, videoFilenames, videoHash } from './match.js';
+import { streamSourceTimeoutSeconds } from './settings.js';
 
 export const shortlistLimit = 12;
 const probeBudget = 16;
@@ -125,8 +126,9 @@ export function diagnosticsName(stream) {
 export function createLookup({ config, providers, fetcher, confirmations, logger, cache, probeFetcher = fetcher,
   probe = createEmbeddedProbe({ fetcher: probeFetcher, cache }) }) {
   const languages = config.languages ?? [];
+  const timeout = config.streamSourceTimeoutMs ?? streamSourceTimeoutSeconds.default * 1000;
   const streamsByTitle = cached(
-    (type, id) => Promise.allSettled(config.manifestUrls.map((url) => fetchJson(upstreamStreamUrl(url, type, id), fetcher))),
+    (type, id) => Promise.allSettled(config.manifestUrls.map((url) => fetchJson(upstreamStreamUrl(url, type, id), fetcher, { timeout }))),
     { ttl: 20_000, capacity: 24 }
   );
 

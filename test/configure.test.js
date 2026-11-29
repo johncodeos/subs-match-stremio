@@ -76,6 +76,7 @@ test('local settings are saved privately, applied in place, and survive a restar
   assert.match(html, /<textarea id="STREAM_ADDON_MANIFEST_2" name="STREAM_ADDON_MANIFEST_2" rows="1" wrap="soft"/);
   assert.doesNotMatch(html, /aria-controls="STREAM_ADDON_MANIFEST(?:_2)?"/);
   assert.match(html, /<input id="SUBSOURCE_API_KEY" name="SUBSOURCE_API_KEY" type="password"/);
+  assert.match(html, /name="STREAM_SOURCE_TIMEOUT_SECONDS" type="number"\s+min="1" max="30" step="1" value="15"/);
   assert.match(html, /Matched shortlist/);
   assert.match(html, /<option value="end" selected>End<\/option>/);
   assert.match(html, /Stream preview/);
@@ -168,6 +169,7 @@ test('local settings are saved privately, applied in place, and survive a restar
   assert.equal(reopened.apiKey, '');
   assert.equal(reopened.shortlist, false);
   assert.equal(reopened.matchLabelPosition, 'after-first-line');
+  assert.equal(reopened.streamSourceTimeoutMs, 15_000);
   assert.equal(reopened.manifestUrls[0].href, 'https://example.com/private-manifest-token/manifest.json');
 
   assert.equal((await post({ SUBDL_API_KEY: '' })).status, 303);
@@ -379,15 +381,18 @@ test('public Configure creates separate installations with independent settings 
   const profiles = await openProfiles(initial, files);
   const sources = [];
   const keys = [];
+  const timeouts = t.mock.method(AbortSignal, 'timeout');
+  const timeoutFor = (signal) => timeouts.mock.calls.find(({ result }) => result === signal)?.arguments[0];
   const server = createAddon(initial, { settings: ownerSettings, profiles,
     publicProbeFetcher: async () => new Response(null, { status: 404 }),
-    publicSourceFetcher: async (url) => {
-      if (url.pathname.endsWith('.json')) sources.push(url.hostname);
+    publicSourceFetcher: async (url, { signal }) => {
+      if (url.pathname.endsWith('.json')) sources.push([url.hostname, timeoutFor(signal)]);
       return Response.json({ streams: [{ url: `https://${url.hostname}/video.mp4`,
         behaviorHints: { filename: 'Example.Movie.2160p.WEB-DL-GRP.mkv' } }] });
     },
-    fetcher: async (url) => {
+    fetcher: async (url, { signal }) => {
       assert.equal(url.hostname, 'api.subdl.com');
+      assert.equal(timeoutFor(signal), 6500);
       keys.push(url.searchParams.get('api_key'));
       return Response.json({ status: true, subtitles: [{
         release_name: 'Example.Movie.2160p.WEB-DL-GRP', language: 'EL', url: '/subtitle/example.srt'
@@ -406,11 +411,12 @@ test('public Configure creates separate installations with independent settings 
   const publicPage = await (await remote('/configure')).text();
   assert.match(publicPage, /Continue to install/);
   assert.match(publicPage, /<details class="disclosure advanced">\s*<summary>Advanced options<\/summary>/);
+  assert.match(publicPage, /name="STREAM_SOURCE_TIMEOUT_SECONDS" type="number"\s+min="1" max="30" step="1" value="15"/);
   assert.doesNotMatch(publicPage, /owner\.example|owner-fixture-key/);
   assert.match(await (await fetch(origin + '/configure')).text(), /https:\/\/owner\.example/);
   assert.equal((await remote('/manifest.json')).status, 404);
-  const signup = (source, key, password) => post('/configure', { csrf: csrfFrom(publicPage),
-    STREAM_ADDON_MANIFEST: source, SUBDL_API_KEY: key, install_password: password });
+  const signup = (source, key, password, options) => post('/configure', { csrf: csrfFrom(publicPage),
+    STREAM_ADDON_MANIFEST: source, SUBDL_API_KEY: key, install_password: password, ...options });
   assert.equal((await signup('http://example.com/manifest.json', 'fixture-test', 'test-account-password')).status, 400);
   assert.equal((await signup('https://127.0.0.1/manifest.json', 'fixture-test', 'test-account-password')).status, 400);
   assert.equal(publicSourceAddress({ address: '10.1.2.3', family: 4 }), false);
@@ -418,10 +424,10 @@ test('public Configure creates separate installations with independent settings 
   assert.equal(publicSourceAddress({ address: '192.168.1.1', family: 4 }), false);
   assert.equal(publicSourceAddress({ address: '2606:4700:4700::1111', family: 6 }), true);
 
-  async function register(name) {
+  async function register(name, options) {
     const password = `${name}-distinct-fixture-password`;
     const key = `${name}-fixture-key`;
-    const response = await signup(`https://${name}.example/manifest.json`, key, password);
+    const response = await signup(`https://${name}.example/manifest.json`, key, password, options);
     assert.equal(response.status, 303);
     const location = new URL(response.headers.get('location'), base);
     assert.equal(location.hash, '#install-addon');
@@ -442,8 +448,9 @@ test('public Configure creates separate installations with independent settings 
     return { token, configure: location.pathname, cookie, key, password, csrf: csrfFrom(editor) };
   }
   const a = await register('first');
-  const b = await register('second');
+  const b = await register('second', { STREAM_SOURCE_TIMEOUT_SECONDS: '20' });
   assert.notEqual(a.token, b.token);
+  assert.equal((await profiles.get(b.token)).settings.get().streamSourceTimeoutMs, 20_000);
 
   // The cross-site Configure link omits the Strict cookie, then the same-site form includes it.
   const stremioEntry = await (await remote(b.configure)).text();
@@ -479,11 +486,18 @@ test('public Configure creates separate installations with independent settings 
   });
   assert.equal((await unlock(b, a.password)).status, 401);
   assert.equal((await unlock(b, b.password)).status, 303);
-  assert.equal((await post(b.configure, { csrf: b.csrf, STREAM_LIST: 'all' }, b.cookie)).status, 303);
+  for (const timeout of ['0', '31', '9.5', '1e1']) {
+    const invalid = await post(b.configure, { csrf: b.csrf, STREAM_SOURCE_TIMEOUT_SECONDS: timeout }, b.cookie);
+    assert.equal(invalid.status, 400);
+    assert.match(await invalid.text(), /whole number from 1 to 30 seconds/);
+  }
+  assert.equal((await post(b.configure, { csrf: b.csrf, STREAM_LIST: 'all', STREAM_SOURCE_TIMEOUT_SECONDS: '25' }, b.cookie)).status, 303);
 
   const restored = await openProfiles(initial, files);
   assert.equal((await restored.get(a.token)).settings.get().shortlist, true);
   assert.equal((await restored.get(b.token)).settings.get().shortlist, false);
+  assert.equal((await restored.get(a.token)).settings.get().streamSourceTimeoutMs, 15_000);
+  assert.equal((await restored.get(b.token)).settings.get().streamSourceTimeoutMs, 25_000);
   assert.equal((await restored.get(a.token)).settings.get().apiKey, a.key);
   assert.equal((await restored.get(b.token)).settings.get().apiKey, b.key);
   for (const [name, installation] of [['first', a], ['second', b]]) {
@@ -492,6 +506,6 @@ test('public Configure creates separate installations with independent settings 
     assert.equal(streams[0].url, `https://${name}.example/video.mp4`);
     assert.ok(new URL(streams[0].subtitles[0].url).pathname.startsWith(`/install/${installation.token}/track/`));
   }
-  assert.deepEqual(sources, ['first.example', 'second.example']);
+  assert.deepEqual(sources, [['first.example', 15_000], ['second.example', 25_000]]);
   assert.deepEqual(keys, [a.key, b.key]);
 });
