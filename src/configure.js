@@ -126,8 +126,8 @@ a{color:var(--accent);text-underline-offset:3px}
 button{color:var(--text);background:var(--brand);border:1px solid #4084d2;border-radius:8px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer}
 button:hover{background:var(--brand-hover)}
 .install-section{margin-top:20px}
-.install-header{max-width:560px;margin-inline:auto}
-.install-ready{max-width:560px;margin-inline:auto;text-align:center}
+.install-header{max-width:660px;margin-inline:auto}
+.install-ready{max-width:660px;margin-inline:auto;text-align:center}
 .install-ready h2:focus{outline:none}
 .install-ready .install-actions{justify-content:center}
 .install-ready .install-details{margin:14px auto 0;text-align:start;max-width:380px}
@@ -184,14 +184,15 @@ function installSection(config, { ready = false, basePath = '' } = {}) {
   if (!config.installation) return '';
   const url = config.publicUrl + installPath(config.installation) + '/manifest.json';
   const safeUrl = escapeHtml(url);
-  const installUrl = escapeHtml(url.replace(/^https?:\/\//, 'stremio://'));
+  const desktopUrl = escapeHtml(url.replace(/^https?:\/\//, 'stremio://'));
+  const webUrl = `https://web.stremio.com/#/addons?addon=${encodeURIComponent(url)}`;
   return `<section class="install-section${ready ? ' install-ready' : ''}" aria-labelledby="install-addon">
     <h2 id="install-addon"${ready ? ' tabindex="-1"' : ''}>${ready ? 'Your add-on is ready' : 'Install in Stremio'}</h2>
     <div class="install-actions">
-      <a class="install-link" href="${installUrl}">Install in Stremio</a>
+      <a class="install-link" href="${webUrl}" target="_blank" rel="noopener noreferrer">Install in Stremio Web</a>
+      <a class="install-link" href="${desktopUrl}">Install in Stremio Desktop</a>
       <button type="button" class="secondary" id="copy-install-link" hidden>Copy install link</button>
     </div>
-    <p class="help">Using Stremio Web? Paste the link into <strong>Addons → Add addon</strong>.</p>
     <details class="disclosure install-details" id="install-link-details">
       <summary>Show private install link</summary>
       <label for="install-manifest">Private install link</label>

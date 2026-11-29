@@ -32,7 +32,7 @@ Subs Match sits between your stream add-on and Stremio. It ranks playable stream
 
 ## Install in Stremio
 
-For a new hosted installation, add a stream add-on manifest and at least one subtitle provider API key, choose your languages, and set a configuration password. Select **Continue to install**, then **Install in Stremio**. In Stremio Web, you can also use **Copy install link** and paste it into **Addons → Add addon**. [Hosted Configure page](https://subsmatch.johncodeos.com/configure)
+For a new hosted installation, add a stream add-on manifest and at least one subtitle provider API key, choose your languages, and set a configuration password. Select **Continue to install**, then choose **Install in Stremio Web**, **Install in Stremio Desktop**, or **Copy install link**. [Hosted Configure page](https://subsmatch.johncodeos.com/configure)
 
 Under **Configure → Advanced options**, set **Stream source timeout (seconds)** when installing or editing Subs Match. It defaults to 15 seconds per stream source and accepts whole numbers from 1 to 30.
 
@@ -84,7 +84,7 @@ Greek release-name tuning (`GRE`, `GR`, `Ελληνικά`…) is the deepest; t
 2. Open **`http://127.0.0.1:7331/configure`** — or double-click `Configure.command`.
 3. Paste the install link of a Stremio add-on that supplies playable streams — from **Addons → Installed → Share addon**, or its own setup page. It looks like `https://example.com/manifest.json`. A second source fits in the optional field below.
 4. Enter at least one subtitle API key, check the subtitle languages you want, set a configuration password, and press **Save settings**.
-5. Click **Install in Stremio**, or **Copy install link** and paste it into **Stremio Web → Addons → Add addon**.
+5. Select **Install in Stremio Web**, **Install in Stremio Desktop**, or **Copy install link** to install by URL.
 
 Get API keys here: [SubDL](https://subdl.com/api-doc) · [OpenSubtitles](https://www.opensubtitles.com/en/consumers) · [SubSource](https://subsource.net/api-docs)
 
@@ -132,13 +132,13 @@ Run one instance per owner. The private install link grants Stremio access; the 
    ssh -N -L 127.0.0.1:7332:127.0.0.1:7331 your-user@addon.example.com
    ```
 
-5. **Install** with **Install in Stremio** or **Copy install link**. Check that the generated HTTPS manifest loads — and that the bare `/manifest.json` and `/configure` return `404`, while the installed add-on's **Configure** button opens the password prompt.
+5. **Install** with the Web or Desktop button, or copy the install link. Check that the generated HTTPS manifest loads and that the bare `/manifest.json` and `/configure` return `404`. The installed add-on's **Configure** button opens the password prompt.
 
 **Keep credentials private.** Anyone with a private install link can fetch its stream results. Keep install links, source manifests, and provider keys out of public posts and Git history. Limit access to application and proxy logs and redact install tokens before sharing logs. Store `.env`, `.settings.json`, `.confirmations.json`, `.probe-cache.json`, and `.installations/` on the VPS and in private backups. [GitHub guidance on storing secrets](https://docs.github.com/en/get-started/learning-to-code/storing-your-secrets-safely)
 
 ## Shared Configure page
 
-To let other people install from one hosted site, deploy the VPS setup above with `PUBLIC_SIGNUP=1` in `.env`. On the public hostname, each visitor opens `/configure`, enters a stream add-on link and a subtitle API key, picks languages, sets a password, and selects **Continue to install**. The next screen offers **Install in Stremio** and **Copy install link**. Visitors can unlock their saved settings with **Configure** in Stremio. The host administrator keeps using the loopback address through the SSH tunnel.
+To let other people install from one hosted site, deploy the VPS setup above with `PUBLIC_SIGNUP=1` in `.env`. On the public hostname, each visitor opens `/configure`, enters a stream add-on link and a subtitle API key, picks languages, sets a password, and selects **Continue to install**. The next screen offers Web and Desktop install buttons and a copyable link. Visitors can unlock their saved settings with **Configure** in Stremio. The host administrator keeps using the loopback address through the SSH tunnel.
 
 Add this block to the same Caddy site, next to the private installation matcher, keeping the fallback `404` handler:
 
