@@ -46,7 +46,9 @@ export async function openConfirmations(file) {
   }
 
   let pending = Promise.resolve();
+  let revision = 0;
   return {
+    get revision() { return revision; },
     get: (key) => key && entries.get(key),
     save(key, selection) {
       const update = pending.then(async () => {
@@ -55,6 +57,7 @@ export async function openConfirmations(file) {
         else next.delete(key);
         await writePrivateJson(file, Object.fromEntries(next));
         entries = next;
+        revision += 1;
       });
       pending = update.catch(() => {});
       return update;

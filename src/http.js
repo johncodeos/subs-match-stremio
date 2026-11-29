@@ -26,7 +26,7 @@ export async function fetchJson(url, fetcher, options = {}) {
   return JSON.parse(await fetchBytes(url, { limit: 2 * 1024 * 1024, fetcher, ...options }));
 }
 
-export function cached(load, { ttl = 10 * 60_000, capacity = 160 } = {}) {
+export function cached(load, { ttl = 10 * 60_000, capacity = 160, shouldCache = () => true } = {}) {
   const entries = new Map();
   return (key, ...args) => {
     const current = entries.get(key);
@@ -39,7 +39,10 @@ export function cached(load, { ttl = 10 * 60_000, capacity = 160 } = {}) {
     entries.set(key, entry);
     if (entries.size > capacity) entries.delete(entries.keys().next().value);
     entry.result.then(
-      () => { entry.expires = Date.now() + ttl; },
+      (result) => {
+        if (shouldCache(result)) entry.expires = Date.now() + ttl;
+        else if (entries.get(key) === entry) entries.delete(key);
+      },
       () => { if (entries.get(key) === entry) entries.delete(key); }
     );
     return entry.result;

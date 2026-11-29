@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { parseOffset } from './confirmations.js';
 import { installPath, validPassword, verifyInstallationPassword } from './installation.js';
 import { languages, flagsFor, namesFor } from './languages.js';
-import { diagnosticsName, emptyResult, shortlistLimit, subtitleSelection } from './lookup.js';
+import { diagnosticsName, emptyResult, fastMatchMinimum, shortlistLimit, subtitleSelection } from './lookup.js';
 import { matchReason, parseVideoId, streamMatchDescription } from './match.js';
 import { InvalidSettings, fields, isLive, matchLabelPositions, setupRequirements, streamSourceTimeoutSeconds } from './settings.js';
 
@@ -32,12 +32,12 @@ function escapeHtml(text) {
   })[character]);
 }
 
-function streamField(name, value) {
+function streamField(name, value, { visibleLabel = false, helpId = '' } = {}) {
   return `<div class="field">
-    <label class="sr-only" for="${name}">${fields[name]}</label>
+    <label${visibleLabel ? '' : ' class="sr-only"'} for="${name}">${fields[name]}</label>
     <textarea id="${name}" name="${name}" rows="1" wrap="soft" maxlength="4096"
       data-saved="${Boolean(value)}" placeholder="https://example.com/manifest.json" autocomplete="off" autocapitalize="off"
-      inputmode="url" spellcheck="false">${escapeHtml(value)}</textarea>
+      inputmode="url" spellcheck="false"${helpId ? ` aria-describedby="${helpId}"` : ''}>${escapeHtml(value)}</textarea>
   </div>`;
 }
 
@@ -298,6 +298,10 @@ ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
     </div>
     <details class="disclosure advanced">
       <summary>Advanced options</summary>
+      ${streamField('FAST_STREAM_ADDON_MANIFEST', settings.FAST_STREAM_ADDON_MANIFEST, {
+        visibleLabel: true, helpId: 'fast-stream-source-help'
+      })}
+      <p class="help" id="fast-stream-source-help">Add a manifest for a faster source, such as an AIOStreams Fast variant. Subs Match can return early when it finds ${fastMatchMinimum} exact or better matches per selected language. Otherwise it uses your full sources. Applies to the matched shortlist.</p>
       <div class="field">
         <label for="STREAM_SOURCE_TIMEOUT_SECONDS">Stream source timeout (seconds)</label>
         <input id="STREAM_SOURCE_TIMEOUT_SECONDS" name="STREAM_SOURCE_TIMEOUT_SECONDS" type="number"

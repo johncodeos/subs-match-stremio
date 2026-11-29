@@ -77,6 +77,7 @@ test('local settings are saved privately, applied in place, and survive a restar
   assert.doesNotMatch(html, /aria-controls="STREAM_ADDON_MANIFEST(?:_2)?"/);
   assert.match(html, /<input id="SUBSOURCE_API_KEY" name="SUBSOURCE_API_KEY" type="password"/);
   assert.match(html, /name="STREAM_SOURCE_TIMEOUT_SECONDS" type="number"\s+min="1" max="30" step="1" value="15"/);
+  assert.match(html, /name="FAST_STREAM_ADDON_MANIFEST"[^>]+aria-describedby="fast-stream-source-help"/);
   assert.match(html, /Matched shortlist/);
   assert.match(html, /<option value="end" selected>End<\/option>/);
   assert.match(html, /Stream preview/);
@@ -238,6 +239,7 @@ test('title check remembers and removes a user-confirmed offset for the exact pl
   const initial = await view();
   assert.match(initial, /Likely · YTS BluRay/);
   assert.doesNotMatch(initial, /example-open-key|streams\.example\/play/);
+  assert.doesNotMatch((await getStreams()).streams[0].description, /Confirmed timing/);
   const invalid = await submit(initial, 'confirm', '9999');
   assert.equal(invalid.status, 400);
   const saved = await submit(initial, 'confirm', '1.25');
@@ -419,6 +421,9 @@ test('public Configure creates separate installations with independent settings 
     STREAM_ADDON_MANIFEST: source, SUBDL_API_KEY: key, install_password: password, ...options });
   assert.equal((await signup('http://example.com/manifest.json', 'fixture-test', 'test-account-password')).status, 400);
   assert.equal((await signup('https://127.0.0.1/manifest.json', 'fixture-test', 'test-account-password')).status, 400);
+  assert.equal((await signup('https://example.com/manifest.json', 'fixture-test', 'test-account-password', {
+    FAST_STREAM_ADDON_MANIFEST: 'https://127.0.0.1/manifest.json'
+  })).status, 400);
   assert.equal(publicSourceAddress({ address: '10.1.2.3', family: 4 }), false);
   assert.equal(publicSourceAddress({ address: '::1', family: 6 }), false);
   assert.equal(publicSourceAddress({ address: '192.168.1.1', family: 4 }), false);
@@ -495,13 +500,16 @@ test('public Configure creates separate installations with independent settings 
     assert.equal(invalid.status, 400);
     assert.match(await invalid.text(), /whole number from 1 to 30 seconds/);
   }
-  assert.equal((await post(b.configure, { csrf: b.csrf, STREAM_LIST: 'all', STREAM_SOURCE_TIMEOUT_SECONDS: '25' }, b.cookie)).status, 303);
+  assert.equal((await post(b.configure, { csrf: b.csrf, FAST_STREAM_ADDON_MANIFEST: 'https://second.example/manifest.json' }, b.cookie)).status, 400);
+  assert.equal((await post(b.configure, { csrf: b.csrf, STREAM_LIST: 'all', STREAM_SOURCE_TIMEOUT_SECONDS: '25',
+    FAST_STREAM_ADDON_MANIFEST: 'https://fast.example/manifest.json' }, b.cookie)).status, 303);
 
   const restored = await openProfiles(initial, files);
   assert.equal((await restored.get(a.token)).settings.get().shortlist, true);
   assert.equal((await restored.get(b.token)).settings.get().shortlist, false);
   assert.equal((await restored.get(a.token)).settings.get().streamSourceTimeoutMs, 15_000);
   assert.equal((await restored.get(b.token)).settings.get().streamSourceTimeoutMs, 25_000);
+  assert.equal((await restored.get(b.token)).settings.get().fastManifestUrl.href, 'https://fast.example/manifest.json');
   assert.equal((await restored.get(a.token)).settings.get().apiKey, a.key);
   assert.equal((await restored.get(b.token)).settings.get().apiKey, b.key);
   for (const [name, installation] of [['first', a], ['second', b]]) {

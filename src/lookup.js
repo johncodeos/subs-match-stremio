@@ -6,6 +6,8 @@ import { createStreamMatcher, parseVideoId, videoFilenames, videoHash } from './
 import { streamSourceTimeoutSeconds } from './settings.js';
 
 export const shortlistLimit = 12;
+export const fastMatchMinimum = 8;
+const fastSourceTimeoutMs = 5000;
 const probeBudget = 16;
 const probeConcurrency = 6;
 
@@ -123,16 +125,40 @@ export function diagnosticsName(stream) {
   return releaseFilename(stream) || 'Stream with no filename';
 }
 
+function usableStreamResult(result) {
+  return result.status === 'fulfilled' && Array.isArray(result.value?.streams);
+}
+
 export function createLookup({ config, providers, fetcher, confirmations, logger, cache, probeFetcher = fetcher,
   probe = createEmbeddedProbe({ fetcher: probeFetcher, cache }) }) {
   const languages = config.languages ?? [];
   const timeout = config.streamSourceTimeoutMs ?? streamSourceTimeoutSeconds.default * 1000;
   const streamsByTitle = cached(
     (type, id) => Promise.allSettled(config.manifestUrls.map((url) => fetchJson(upstreamStreamUrl(url, type, id), fetcher, { timeout }))),
-    { ttl: 20_000, capacity: 24 }
+    { ttl: 20_000, capacity: 24, shouldCache: (upstreams) => upstreams.every(usableStreamResult) }
   );
 
-  return async (type, id) => {
+  async function checkFastSource(type, id, video, setsPending) {
+    const url = upstreamStreamUrl(config.fastManifestUrl, type, id);
+    const response = await fetchJson(url, fetcher, { timeout: Math.min(timeout, fastSourceTimeoutMs) }).catch(() => null);
+    if (!Array.isArray(response?.streams) || response.streams.length < fastMatchMinimum) return null;
+    const sets = await setsPending;
+    if (sets.some((set) => !set.available)) return null;
+
+    const streams = response.streams.filter((stream) => stream && typeof stream === 'object' && playbackIdentity(stream) !== null);
+    const rows = rankedRows(streams, sets, video, confirmations);
+    const selected = rows.filter(({ matches }) => matches.some(({ score }) => score >= 2)).slice(0, shortlistLimit);
+    const coversLanguages = languages.every((code) => selected.filter(({ matches }) =>
+      matches.some(({ lang, score }) => lang === code && score >= 2)
+    ).length >= fastMatchMinimum);
+    if (!coversLanguages) return null;
+
+    // Use filename hints on the fast path so media probes cannot hold up an exact match.
+    markEmbedded(selected, new Map(), languages);
+    return { video, selected, upstreamFailures: 0, sets };
+  }
+
+  return async (type, id, { allowFast = false } = {}) => {
     const video = parseVideoId(type, id);
     if (!video || !config.manifestUrls?.length || !providers.length) return null;
     const upstreamsPending = streamsByTitle(`${type}:${id}`, type, id);
@@ -143,8 +169,16 @@ export function createLookup({ config, providers, fetcher, confirmations, logger
         return { provider, candidates: [], available: false };
       }
     }));
+    if (allowFast && config.fastManifestUrl && languages.length) {
+      // Start both sources together so the fallback has no extra wait when the fast source has too few matches.
+      const fastPending = checkFastSource(type, id, video, setsPending);
+      const fullReady = upstreamsPending.then((results) =>
+        results.some((result) => usableStreamResult(result) && result.value.streams.length) ? null : fastPending);
+      const early = await Promise.race([fastPending, fullReady]);
+      if (early) return early;
+    }
     const upstreams = await upstreamsPending;
-    const usable = upstreams.filter((result) => result.status === 'fulfilled' && Array.isArray(result.value?.streams));
+    const usable = upstreams.filter(usableStreamResult);
     const streams = usable.flatMap((result) => result.value.streams).filter((stream) => stream && typeof stream === 'object');
     const upstreamFailures = upstreams.length - usable.length;
     const probing = probeStreams(streams, probe, languages);

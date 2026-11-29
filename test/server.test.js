@@ -25,7 +25,7 @@ async function listen(t, config, dependencies) {
   t.after(() => new Promise((resolve) => server.close(resolve)));
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
-  return (path) => fetch(origin + path);
+  return (path, options) => fetch(origin + path, options);
 }
 
 test('manifest exposes Configure and only declares movie and series streams', async (t) => {
@@ -96,6 +96,94 @@ test('keeps upstream results if SubDL is unavailable', async (t) => {
   assert.deepEqual(await (await get(video)).json(), { streams: [source, unmatched] });
   assert.equal(warnings.length, 1);
   assert.ok(!warnings[0].includes('example-key'));
+});
+
+test('returns and caches a fast shortlist while the full source is still loading', async (t) => {
+  const fastManifestUrl = new URL('https://fast.example/manifest.json');
+  const fastStreams = Array.from({ length: 8 }, (_, index) => ({ ...source, url: `https://fast.example/video-${index}.mp4` }));
+  const full = Promise.withResolvers();
+  const requests = [];
+  let probes = 0;
+  const fetcher = async (url) => {
+    requests.push(url.hostname);
+    if (url.hostname === 'streams.example') return full.promise;
+    if (url.hostname === 'fast.example') return Response.json({ streams: fastStreams });
+    return Response.json({ status: true, subtitles: [{
+      season: 2, episode: 3, release_name: 'Show.S02E03.1080p.YTS.AG', language: 'EL', url: '/subtitle/example.srt'
+    }] });
+  };
+  const get = await listen(t, { manifestUrls: [apiManifest], fastManifestUrl, apiKey: 'test-key', shortlist: true }, {
+    fetcher, probe: async () => { probes += 1; return []; }
+  });
+  try {
+    const response = await get(video, { signal: AbortSignal.timeout(2500) });
+    const result = await response.json();
+    assert.deepEqual(result.streams.map(({ url }) => url), fastStreams.map(({ url }) => url));
+    assert.ok(result.streams.every(({ description }) => description.includes('Exact match')));
+    const repeat = await get(video, { signal: AbortSignal.timeout(2500) });
+    assert.deepEqual(await repeat.json(), result);
+    assert.deepEqual(requests.sort(), ['api.subdl.com', 'fast.example', 'streams.example']);
+    assert.equal(probes, 0);
+  } finally {
+    full.resolve(Response.json({ streams: [source] }));
+  }
+});
+
+test('waits for the full source when the fast shortlist misses a selected language', async (t) => {
+  const fastManifestUrl = new URL('https://fast.example/manifest.json');
+  const fastStreams = Array.from({ length: 8 }, (_, index) => ({ ...source, url: `https://fast.example/video-${index}.mp4` }));
+  let fastRequests = 0;
+  let fullProbes = 0;
+  const fetcher = async (url) => {
+    if (url.hostname === 'fast.example') {
+      fastRequests += 1;
+      return Response.json({ streams: fastStreams });
+    }
+    if (url.hostname === 'streams.example') {
+      await new Promise(setImmediate);
+      return Response.json({ streams: [source] });
+    }
+    return Response.json({ status: true, subtitles: [{
+      season: 2, episode: 3, release_name: 'Show.S02E03.1080p.YTS.AG', language: 'EL', url: '/subtitle/example.srt'
+    }] });
+  };
+  const config = { manifestUrls: [apiManifest], fastManifestUrl, apiKey: 'test-key', languages: ['el', 'fr'] };
+  const dependencies = { fetcher, probe: async () => { fullProbes += 1; return ['fr']; } };
+  const get = await listen(t, { ...config, shortlist: true }, dependencies);
+  const { streams } = await (await get(video)).json();
+  assert.deepEqual(streams.map(({ url }) => url), [source.url]);
+  assert.match(streams[0].description, /🇫🇷🇬🇷 Embedded/);
+  assert.equal(fullProbes, 1);
+  assert.equal(fastRequests, 1);
+
+  const getAll = await listen(t, config, dependencies);
+  await (await getAll(video)).json();
+  assert.equal(fastRequests, 1);
+});
+
+test('retries a failed source immediately and reuses a recovered shortlist for a minute', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'] });
+  let sourceRequests = 0;
+  let probes = 0;
+  const fetcher = async (url) => {
+    if (url.hostname !== 'streams.example') return Response.json({ data: [] });
+    if (++sourceRequests === 1) return new Response(null, { status: 503 });
+    return Response.json({ streams: [source] });
+  };
+  const get = await listen(t, { manifestUrls: [apiManifest], openSubtitlesKey: 'test-key', shortlist: true }, {
+    fetcher, probe: async () => { probes += 1; return ['el']; }, logger: { warn() {} }
+  });
+  const stream = async () => (await (await get(video)).json()).streams[0];
+  assert.match((await stream()).description, /Stream source unavailable/);
+  assert.equal((await stream()).url, source.url);
+  t.mock.timers.tick(59_000);
+  assert.equal((await stream()).url, source.url);
+  assert.equal(sourceRequests, 2);
+  assert.equal(probes, 1);
+  t.mock.timers.tick(1000);
+  assert.equal((await stream()).url, source.url);
+  assert.equal(sourceRequests, 3);
+  assert.equal(probes, 2);
 });
 
 test('delivers the matching episode out of a zipped season pack', async (t) => {

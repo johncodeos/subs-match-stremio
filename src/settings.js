@@ -8,6 +8,7 @@ import { publicSourceUrl } from './public-sources.js';
 export const fields = {
   STREAM_ADDON_MANIFEST: 'Stream add-on link',
   STREAM_ADDON_MANIFEST_2: 'Second stream add-on link (optional)',
+  FAST_STREAM_ADDON_MANIFEST: 'Fast stream add-on link (optional)',
   SUBDL_API_KEY: 'SubDL API key',
   OPENSUBTITLES_API_KEY: 'OpenSubtitles API key',
   SUBSOURCE_API_KEY: 'SubSource API key'
@@ -41,13 +42,14 @@ export async function writePrivateJson(file, value) {
 export function readConfig(env) {
   const settings = {};
   const manifestUrls = [];
+  let fastManifestUrl;
   for (const [key, label] of Object.entries(fields)) {
     const value = env[key];
     if (value != null && typeof value !== 'string') throw new InvalidSettings(`${label} must be text.`);
     settings[key] = value?.trim() ?? '';
   }
 
-  for (const key of ['STREAM_ADDON_MANIFEST', 'STREAM_ADDON_MANIFEST_2']) {
+  for (const key of ['STREAM_ADDON_MANIFEST', 'STREAM_ADDON_MANIFEST_2', 'FAST_STREAM_ADDON_MANIFEST']) {
     if (!settings[key]) continue;
     try {
       const url = new URL(settings[key].replace(/^stremio:\/\//i, 'https://'));
@@ -55,10 +57,14 @@ export function readConfig(env) {
           url.username || url.password || !url.pathname.endsWith('/manifest.json')) throw new Error();
       url.hash = '';
       settings[key] = url.href;
-      if (!manifestUrls.some((item) => item.href === url.href)) manifestUrls.push(url);
+      if (key === 'FAST_STREAM_ADDON_MANIFEST') fastManifestUrl = url;
+      else if (!manifestUrls.some((item) => item.href === url.href)) manifestUrls.push(url);
     } catch {
       throw new InvalidSettings(`${fields[key]} must be an HTTP(S) or stremio:// URL ending in /manifest.json.`);
     }
+  }
+  if (manifestUrls.some((url) => url.href === fastManifestUrl?.href)) {
+    throw new InvalidSettings('Use a different manifest link for the fast stream source.');
   }
 
   for (const key of ['SUBDL_API_KEY', 'OPENSUBTITLES_API_KEY', 'SUBSOURCE_API_KEY']) {
@@ -107,7 +113,7 @@ export function readConfig(env) {
   } catch {
     throw new Error('PUBLIC_URL must be an HTTP(S) base URL.');
   }
-  if (manifestUrls.some((url) => url.href.split('?')[0] === publicUrl + '/manifest.json')) {
+  if ([...manifestUrls, fastManifestUrl].some((url) => url?.href.split('?')[0] === publicUrl + '/manifest.json')) {
     throw new InvalidSettings('Use the source add-on’s manifest URL in the stream settings.');
   }
 
@@ -115,7 +121,7 @@ export function readConfig(env) {
   const openSubtitlesKey = settings.OPENSUBTITLES_API_KEY;
   const subsourceKey = settings.SUBSOURCE_API_KEY;
   return {
-    settings, manifestUrls, apiKey, openSubtitlesKey, subsourceKey, publicUrl, host, port, languages,
+    settings, manifestUrls, fastManifestUrl, apiKey, openSubtitlesKey, subsourceKey, publicUrl, host, port, languages,
     streamSourceTimeoutMs: timeoutSeconds * 1000, shortlist: settings.STREAM_LIST === 'shortlist',
     matchLabelPosition: settings.EXACT_MATCH_POSITION
   };
@@ -161,12 +167,13 @@ export async function openSettings(env, file, { shared = false, requireExisting 
             throw new InvalidSettings('Set PUBLIC_URL to the add-on’s HTTPS address before enabling a private installation.');
           }
         }
-        if (shared && next.manifestUrls.some((url) => !publicSourceUrl(url) || url.hostname === new URL(next.publicUrl).hostname)) {
+        const sources = [...next.manifestUrls, next.fastManifestUrl].filter(Boolean);
+        if (shared && sources.some((url) => !publicSourceUrl(url) || url.hostname === new URL(next.publicUrl).hostname)) {
           throw new InvalidSettings('Use a public HTTPS stream source on a different hostname.');
         }
         const installation = current.installation ?? (registrationToken ? { token: registrationToken } : undefined);
         next.installation = password ? await setInstallationPassword(password, installation) : current.installation;
-        if (next.installation && next.manifestUrls.some((url) => url.href.split('?')[0] === next.publicUrl + installPath(next.installation) + '/manifest.json')) {
+        if (next.installation && sources.some((url) => url.href.split('?')[0] === next.publicUrl + installPath(next.installation) + '/manifest.json')) {
           throw new InvalidSettings('Use the source add-on’s manifest URL in the stream settings.');
         }
         await writePrivateJson(file, { ...next.settings, installation: next.installation });

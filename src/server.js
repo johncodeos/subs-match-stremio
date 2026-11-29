@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createConfigureHandler, createSignupHandler, localOrigin } from './configure.js';
 import { openConfirmations, shiftVtt } from './confirmations.js';
+import { cached } from './http.js';
 import { installPath } from './installation.js';
 import { openProbeCache } from './embedded.js';
 import { languages } from './languages.js';
@@ -101,6 +102,17 @@ export function createAddon(initial, {
 } = {}) {
   const { publicUrl } = initial;
   const secret = randomBytes(32);
+  let lookupVersion = 0;
+  const cachedShortlist = cached(async (lookup, type, id) => {
+    const report = await lookup(type, id, { allowFast: true });
+    if (!report) return null;
+    const { video, selected, sets, upstreamFailures } = report;
+    return {
+      video, selected,
+      emptyTitle: selected.length ? '' : emptyResult(report).title,
+      complete: !upstreamFailures && sets.every(({ available, extraFailed }) => available && !extraFailed)
+    };
+  }, { ttl: 60_000, capacity: 64, shouldCache: (result) => result?.complete && result.selected.length > 0 });
   const sign = (purpose, data) => createHmac('sha256', secret).update(purpose + ':' + data).digest('base64url');
   const encode = (purpose, payload) => {
     const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -125,7 +137,10 @@ export function createAddon(initial, {
         const lookup = createLookup({
           config, providers, confirmations: timing, fetcher: sourceFetcher, probeFetcher, logger, probe, cache
         });
-        runtime = { config, providers, lookup };
+        const version = ++lookupVersion;
+        const streamLookup = config.shortlist === false ? lookup : (type, id) =>
+          cachedShortlist(`${version}:${timing?.revision ?? 0}:${type}:${id}`, lookup, type, id);
+        runtime = { config, providers, lookup, streamLookup };
       }
       return runtime;
     }
@@ -224,7 +239,7 @@ export function createAddon(initial, {
     }
     if (req.method !== 'GET') return write(res, 405, { error: 'Use GET' });
 
-    const { config, providers, lookup } = context.getRuntime();
+    const { config, providers, streamLookup } = context.getRuntime();
     const live = isLive(config);
 
     if (path === '/manifest.json') return write(res, 200, { ...manifest, logo: baseUrl + iconPath });
@@ -251,17 +266,16 @@ export function createAddon(initial, {
       if (!request) return write(res, 404, { error: 'Route not found' });
       if (!context.allowStream()) return write(res, 429, { error: 'Too many stream requests' });
       const [, type, id] = request;
-      const report = live && await lookup(type, id);
+      const report = live && await streamLookup(type, id);
       if (!report) return write(res, 200, { streams: [] });
       const trackUrl = (selection) => `${baseUrl}/track/${encode(trackPurpose, selection)}.vtt`;
       const streams = report.selected.map((row) => renderStream(row, report.video, trackUrl, config.matchLabelPosition));
       if (!streams.length && config.shortlist !== false) {
-        const { title } = emptyResult(report);
         const query = new URLSearchParams({ id });
         // Stremio hides add-on groups that have zero entries. Keep the message as an external link.
         streams.push({
           name: 'Subs Match',
-          description: title + '\nCheck this title for details.',
+          description: report.emptyTitle + '\nCheck this title for details.',
           externalUrl: `${baseUrl}/configure/check?${query}`
         });
       }

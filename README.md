@@ -36,6 +36,8 @@ For a new hosted installation, add a stream add-on manifest and at least one sub
 
 Under **Configure → Advanced options**, set **Stream source timeout (seconds)** when installing or editing Subs Match. It defaults to 15 seconds per stream source and accepts whole numbers from 1 to 30.
 
+Add a **Fast stream add-on link** under **Advanced options** to use an early shortlist, for example from an AIOStreams Fast variant. Subs Match starts the full search at the same time and returns early when the fast source finds at least eight exact or better matches per selected language. Early results use filename hints for embedded subtitles. The full search checks media tracks and also runs for **Check a title** and **All streams**. Successful shortlists are cached for up to one minute.
+
 **Upgrading from Greek Sub Match.** Subs Match v0.4.0 uses a new Stremio add-on ID. If **Addons → Installed** still shows **Greek Sub Match**, open **Configure** on that entry and unlock your existing settings. Use its install link to add **Subs Match**. Once **Subs Match** appears in Stremio, uninstall **Greek Sub Match** to avoid duplicate streams. Reusing your existing installation preserves your stream sources, keys, and saved subtitle timings.
 
 ### Show Subs Match first
