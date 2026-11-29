@@ -23,6 +23,7 @@
   <a href="#run-on-a-mac">Run on a Mac</a> ·
   <a href="#host-on-a-vps">Host on a VPS</a> ·
   <a href="#labels-and-timing">Labels &amp; timing</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
   <a href="#subtitle-providers">Providers</a> ·
   <a href="#development">Development</a> ·
   <a href="#license">License</a>
@@ -32,13 +33,17 @@ Subs Match sits between your stream add-on and Stremio. It ranks playable stream
 
 ## Install in Stremio
 
-For a new hosted installation, add a stream add-on manifest and at least one subtitle provider API key, choose your languages, and set a configuration password. Select **Continue to install**, then choose **Install in Stremio Web**, **Install in Stremio Desktop**, or **Copy install link**. [Hosted Configure page](https://subsmatch.johncodeos.com/configure)
-
-Under **Configure → Advanced options**, set **Stream source timeout (seconds)** when installing or editing Subs Match. It defaults to 15 seconds per stream source and accepts whole numbers from 1 to 30.
-
-Add a **Fast stream add-on link** under **Advanced options** to use an early shortlist, for example from an AIOStreams Fast variant. Subs Match starts the full search at the same time and returns early when the fast source finds at least eight exact or better matches per selected language. Early results use filename hints for embedded subtitles. The full search checks media tracks and also runs for **Check a title** and **All streams**. Successful shortlists are cached for up to one minute.
+For a new hosted installation, add a stream add-on manifest and at least one subtitle provider API key, choose your languages, and set a configuration password of at least 12 characters. Select **Continue to install**, then choose **Install in Stremio Web**, **Install in Stremio Desktop**, or **Copy install link**. You can paste the copied URL into **Addons → Add addon** in Stremio Web. [Hosted Configure page](https://subsmatch.johncodeos.com/configure)
 
 **Upgrading from Greek Sub Match.** Subs Match v0.4.0 uses a new Stremio add-on ID. If **Addons → Installed** still shows **Greek Sub Match**, open **Configure** on that entry and unlock your existing settings. Use its install link to add **Subs Match**. Once **Subs Match** appears in Stremio, uninstall **Greek Sub Match** to avoid duplicate streams. Reusing your existing installation preserves your stream sources, keys, and saved subtitle timings.
+
+### Speed and results
+
+In **Configure → Advanced options**, **Stream source timeout (seconds)** sets how long Subs Match waits for each full stream source. It defaults to 15 seconds and accepts whole numbers from 1 to 30. Subtitle searches and media checks can add time.
+
+Keep your main stream add-on link in **Stream sources**. To enable early results, add a separate **Fast stream add-on link** under **Advanced options**, such as an AIOStreams Fast variant. Subs Match queries both at the same time and gives the fast source up to five seconds, within your configured timeout. It returns an early shortlist if it finds at least eight exact-or-better matches per selected language before the full stream list arrives. Otherwise it uses the full search.
+
+An early shortlist uses filename hints for embedded subtitles. The full search also checks media tracks and is used for **Check a movie or episode** and **All streams, matches first**. Subs Match reuses successful shortlists for up to one minute and retries empty or incomplete results. Changes to settings or saved timing apply on the next request.
 
 ### Show Subs Match first
 
@@ -164,19 +169,24 @@ Every marker in the stream details starts with the flag of the matched language.
 
 | Label | Meaning |
 | --- | --- |
-| `🇬🇷 Embedded` | Greek subtitles are already inside the video file — nothing to download |
+| `🇬🇷 Embedded` | Greek subtitles were detected in the video or inferred from the release name |
 | `🇬🇷 Exact match` | A subtitle file with the exact release name is available |
 | `🇬🇷 Greek subtitles · Likely · …` | A probable release match (group, source, or resolution lines up) |
-| `🇬🇷 Video hash match` | The provider verified this subtitle against the file's video hash |
-| `🇬🇷 Confirmed timing` | You checked playback and saved the sync for this file |
+| `🇬🇷 Greek subtitles · Video hash match` | The provider verified this subtitle against the file's video hash |
+| `🇬🇷 Greek subtitles · Confirmed timing` | You checked playback and saved the sync for this file |
 
 Other languages use the same wording with their own flag and name — `🇫🇷 French subtitles · Likely · …`, `🇷🇺 Embedded`, and so on. A stream can show two markers at once, for example `🇬🇷 Embedded · Exact match`. Use **Exact and likely match label position** in Configure to place the labels at the start, after the first line, or at the end of the stream details.
 
-**Stream list.** By default the **Matched shortlist** shows up to 12 streams with matching subtitles and collapses identical playback URLs. When nothing matches, a message opens the title check instead. Choose **All streams, matches first** to keep every stream in one list.
+**Stream list.** By default the **Matched shortlist** shows up to 12 streams with matching or embedded subtitles. Both list modes collapse duplicate playback sources. When the shortlist is empty, a message opens the title check. Choose **All streams, matches first** to see the full list of distinct streams.
 
 **Checking a title.** Open **Check a movie or episode** in Configure and paste a Stremio detail link, IMDb ID, or TMDB ID. You get the stream count, each subtitle provider's status, and the release details behind the best matches.
 
-**Saving a timing.** After playback, find the stream by the short File ID shown on its subtitle label and press **Timing is good**. Enter an optional delay in seconds — a positive number shows the subtitles later, a negative number earlier. **Remove confirmation** undoes it. Confirmations are stored in `.confirmations.json` and apply to the identified playback file via its video hash, file name plus byte size, or exact playback source.
+**Saving a timing.** After playback, find the stream by the short File ID shown on its subtitle label, enter an optional delay in seconds, and press **Timing is good**. A positive number shows the subtitles later. A negative number shows them earlier. **Remove confirmation** undoes it. Confirmations apply to the exact file, identified by video hash, filename plus byte size, or playback source. They are stored in `.confirmations.json` for the owner and in `.installations/` for shared installations.
+
+## Troubleshooting
+
+- **No subtitle matches or stream source unavailable.** Open **Check a movie or episode** to see whether your stream source returned files and whether the subtitle providers found any candidates. If the source returns no streams for a TMDB ID, try the same title from Cinemeta.
+- **Video plays without sound in Stremio Web.** Some releases use audio formats the browser may be unable to decode, such as Dolby Digital Plus (E-AC-3), TrueHD, or DTS. Try an AAC track or release. Playing the same release in Stremio Desktop can help isolate a browser compatibility issue. [Stremio Web playback limits](https://blog.stremio.com/stremio-tech-update-21-stremio-web-release-android-tv-update-stremio-on-iphone-and-more/)
 
 ## Subtitle providers
 
@@ -184,7 +194,7 @@ Other languages use the same wording with their own flag and name — `🇫🇷 
 - **OpenSubtitles** — REST API on the anonymous download quota. (The separately installed *OpenSubtitles v3* add-on does not hand this matcher an API key.) Falls back to a second results page or a representative release filename, and uses video hashes supplied by the stream add-on for hash lookups.
 - **SubSource** — searches by IMDb ID using release names, for both movies and episodes.
 
-All providers serve SRT as UTF-8 WebVTT. If one provider is unavailable, the others still supply matches. IMDb and TMDB IDs are supported, including AIOMetadata episode IDs such as `tmdb:123456:2:3` — if a source returns no streams for an ID, try its Cinemeta listing. Release metadata is used to estimate timing compatibility.
+All providers serve SRT as UTF-8 WebVTT. If one provider is unavailable, the others can still supply matches. SubDL and OpenSubtitles accept IMDb and TMDB IDs, including AIOMetadata episode IDs such as `tmdb:123456:2:3`. Release metadata is used to estimate timing compatibility.
 
 ## Development
 
