@@ -771,3 +771,42 @@ test('a transient stream error is retried once, but permanent errors and empty r
     assert.equal(calls, status === 503 ? 2 : 1);
   }
 });
+
+test('Greek-original fallback serves unmatched sources only for the opted-in profile', async (t) => {
+  const film = '/stream/movie/tt1234567.json';
+  const upstreamNotice = { name: 'Notice', externalUrl: 'https://streams.example/status' };
+  const lookupCalls = [];
+  let subtitleCalls = 0;
+  const fetcher = async (url) => {
+    if (url.hostname === 'streams.example') return Response.json({ streams: [source, source, unmatched, upstreamNotice] });
+    subtitleCalls += 1;
+    return Response.json({ status: true, subtitles: [] });
+  };
+  const config = { manifestUrls: [apiManifest], apiKey: 'example-key', shortlist: true };
+  const deps = { fetcher, probe: async () => [], originalLanguage: async (target) => {
+    lookupCalls.push(target.type + ':' + target.titleId);
+    if (target.titleId === 'tt7654321') throw new Error('Metadata timeout');
+    return target.titleId === 'tt9999999' ? 'ko' : 'el';
+  }};
+  const get = await listen(t, { ...config, allowGreekOriginal: true }, deps);
+  const control = await listen(t, config, deps);
+  for (const route of [film, video]) {
+    const response = await get(route);
+    const result = await response.json();
+    assert.deepEqual(result.streams, [source, unmatched]);
+    assert.deepEqual(await (await get(route)).json(), result);
+  }
+  for (const [server, route] of [
+    [get, '/stream/movie/tt9999999.json'],
+    [get, '/stream/movie/tt7654321.json'],
+    [control, film]
+  ]) {
+    const { streams } = await (await server(route)).json();
+    assert.equal(streams.length, 1);
+    assert.equal(streams[0].url, undefined);
+    assert.ok(streams[0].externalUrl);
+  }
+  assert.deepEqual(lookupCalls, ['movie:tt1234567', 'series:tt1234567', 'movie:tt9999999', 'movie:tt7654321']);
+  assert.ok(subtitleCalls >= 2);
+});
+

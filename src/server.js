@@ -11,6 +11,7 @@ import { languages } from './languages.js';
 import { createLookup, emptyResult, subtitleSelection } from './lookup.js';
 import { matchLabels, streamMatchDescription } from './match.js';
 import { createOpenSubtitles } from './opensubtitles.js';
+import { createOriginalLanguageResolver } from './original-language.js';
 import { openProfiles } from './profiles.js';
 import { fetchPublicMedia, fetchPublicSource } from './public-sources.js';
 import { isLive, openSettings } from './settings.js';
@@ -98,13 +99,13 @@ function write(res, status, body, type = 'application/json; charset=utf-8') {
 
 export function createAddon(initial, {
   fetcher = fetch, publicSourceFetcher = fetchPublicSource, publicProbeFetcher = fetchPublicMedia,
-  logger = console, settings, confirmations, profiles, probe, cache
+  logger = console, settings, confirmations, profiles, probe, cache, originalLanguage
 } = {}) {
   const { publicUrl } = initial;
   const secret = randomBytes(32);
   let lookupVersion = 0;
   const cachedShortlist = cached(async (lookup, type, id) => {
-    const report = await lookup(type, id, { allowFast: true });
+    const report = await lookup(type, id, { allowFast: true, allowOriginalFallback: true });
     if (!report) return null;
     const { video, selected, sets, upstreamFailures, sourceCount, probeFailures, uncheckedProbes, unknownProbes } = report;
     return {
@@ -139,7 +140,7 @@ export function createAddon(initial, {
       if (runtime?.config !== config) {
         const providers = getProviders(config, fetcher);
         const lookup = createLookup({
-          config, providers, confirmations: timing, fetcher: sourceFetcher, probeFetcher, logger, probe, cache
+          config, providers, confirmations: timing, fetcher: sourceFetcher, probeFetcher, logger, probe, cache, originalLanguage
         });
         const version = ++lookupVersion;
         const streamLookup = config.shortlist === false ? lookup : (type, id) =>
@@ -300,7 +301,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const profiles = process.env.PUBLIC_SIGNUP === '1'
       ? await openProfiles(config, fileURLToPath(new URL('../.installations/', import.meta.url))) : null;
     const cache = openProbeCache(fileURLToPath(new URL('../.probe-cache.json', import.meta.url)));
-    const server = createAddon(config, { settings, confirmations, profiles, cache });
+    const credentials = process.env.CREDENTIALS_DIRECTORY;
+    let tmdbKey = '';
+    if (credentials) {
+      try { tmdbKey = readFileSync(credentials + '/tmdb-original-language', 'utf8').trim(); }
+      catch (error) { if (error.code !== 'ENOENT') console.warn('Could not read the original language credential.'); }
+    }
+    const originalLanguage = tmdbKey ? createOriginalLanguageResolver(tmdbKey) : undefined;
+    const server = createAddon(config, { settings, confirmations, profiles, cache, originalLanguage });
     server.on('error', ({ code }) => {
       console.error(`Could not listen on ${config.host}:${config.port} (${code}).`);
       process.exitCode = 1;

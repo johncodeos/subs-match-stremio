@@ -101,6 +101,8 @@ export function readConfig(env) {
     throw new InvalidSettings('Choose where the match label appears.');
   }
 
+  settings.ALLOW_GREEK_ORIGINAL_WITHOUT_SUBS = env.ALLOW_GREEK_ORIGINAL_WITHOUT_SUBS === '1' ? '1' : '0';
+
   const host = env.HOST || '127.0.0.1';
   const port = Number(env.PORT || 7331);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be between 1 and 65535.');
@@ -123,6 +125,7 @@ export function readConfig(env) {
   return {
     settings, manifestUrls, fastManifestUrl, apiKey, openSubtitlesKey, subsourceKey, publicUrl, host, port, languages,
     streamSourceTimeoutMs: timeoutSeconds * 1000, shortlist: settings.STREAM_LIST === 'shortlist',
+    allowGreekOriginal: settings.ALLOW_GREEK_ORIGINAL_WITHOUT_SUBS === '1',
     matchLabelPosition: settings.EXACT_MATCH_POSITION
   };
 }
@@ -138,7 +141,8 @@ export async function openSettings(env, file, { shared = false, requireExisting 
   }
 
   const merged = { ...env };
-  for (const key of [...Object.keys(fields), 'STREAM_SOURCE_TIMEOUT_SECONDS', 'STREAM_LIST', 'EXACT_MATCH_POSITION', 'LANGUAGES']) {
+  for (const key of [...Object.keys(fields), 'STREAM_SOURCE_TIMEOUT_SECONDS', 'STREAM_LIST',
+    'EXACT_MATCH_POSITION', 'LANGUAGES', 'ALLOW_GREEK_ORIGINAL_WITHOUT_SUBS']) {
     if (Object.hasOwn(saved, key)) merged[key] = saved[key];
   }
   if (saved.installation != null && !validInstallation(saved.installation)) throw new Error('Invalid installation settings.');

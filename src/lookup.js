@@ -187,7 +187,7 @@ function shouldRetryStreamSource(result) {
   return transientNetworkCodes.has(code) || (code == null && error?.name === 'TypeError' && error.message === 'fetch failed');
 }
 
-export function createLookup({ config, providers, fetcher, confirmations, logger, cache, probeFetcher = fetcher,
+export function createLookup({ config, providers, fetcher, confirmations, logger, cache, originalLanguage, probeFetcher = fetcher,
   probe = createEmbeddedProbe({ fetcher: probeFetcher, cache }) }) {
   const languages = config.languages ?? [];
   const timeout = config.streamSourceTimeoutMs ?? streamSourceTimeoutSeconds.default * 1000;
@@ -227,9 +227,12 @@ export function createLookup({ config, providers, fetcher, confirmations, logger
     return { video, selected, upstreamFailures: 0, sets };
   }
 
-  return async (type, id, { allowFast = false } = {}) => {
+  return async (type, id, { allowFast = false, allowOriginalFallback = false } = {}) => {
     const video = parseVideoId(type, id);
     if (!video || !config.manifestUrls?.length || !providers.length) return null;
+    const languagePending = allowOriginalFallback && config.allowGreekOriginal && originalLanguage
+      ? Promise.resolve().then(() => originalLanguage(video)).catch(() => null)
+      : null;
     const upstreamsPending = streamsByTitle(`${type}:${id}`, type, id);
     const setsPending = Promise.all(providers.map(async (provider) => {
       try {
@@ -238,7 +241,7 @@ export function createLookup({ config, providers, fetcher, confirmations, logger
         return { provider, candidates: [], available: false };
       }
     }));
-    if (allowFast && config.fastManifestUrl && languages.length) {
+    if (allowFast && !languagePending && config.fastManifestUrl && languages.length) {
       // Start both sources together so the fallback has no extra wait when the fast source has too few matches.
       const fastPending = checkFastSource(type, id, video, setsPending);
       const fullReady = upstreamsPending.then((results) =>
@@ -263,8 +266,9 @@ export function createLookup({ config, providers, fetcher, confirmations, logger
     }
 
     let rows = rankedRows(streams, sets, video, confirmations);
+    const greekOriginal = (await languagePending) === 'el';
     let searchedMore = false;
-    if (streams.length && !rows[0]?.matches.length) {
+    if (!greekOriginal && streams.length && !rows[0]?.matches.length) {
       const filenames = [...new Set(streams.map(releaseFilename).filter(Boolean))];
       const filename = filenames.find((name) => /\b1080p\b/i.test(name)) ?? filenames[0] ?? '';
       await Promise.all(sets.map(async (set) => {
@@ -282,16 +286,21 @@ export function createLookup({ config, providers, fetcher, confirmations, logger
     const probed = await probing;
     markEmbedded(rows, probed.results, languages);
     const isMatched = ({ matches, embeddedLangs }) => matches.length > 0 || embeddedLangs.length > 0;
-    if (!rows.some(isMatched) && (probed.failures.size || probed.remaining.length)) {
+    if (!greekOriginal && !rows.some(isMatched) && (probed.failures.size || probed.remaining.length)) {
       await recoverProbes(probed, probe);
       markEmbedded(rows, probed.results, languages);
     }
 
     const matchedRows = rows.filter(isMatched);
-    const selected = config.shortlist !== false ? matchedRows.slice(0, shortlistLimit) : rows;
+    // Keep ranked subtitle matches when available without making them a prerequisite.
+    const eligible = greekOriginal
+      ? rows.filter(({ stream }) => playbackIdentity(stream) !== null ||
+        /^[a-f0-9]{40}$/i.test(stream.infoHash ?? ''))
+      : matchedRows;
+    const selected = config.shortlist !== false ? eligible.slice(0, shortlistLimit) : rows;
     return {
       video, rows, selected, matchedRows, upstreamFailures, sets, searchedMore,
-      sourceCount: streams.length, languages, probeFailures: probed.failures.size, uncheckedProbes: probed.unchecked, unknownProbes: probed.unknown.size
+      sourceCount: greekOriginal ? eligible.length : streams.length, languages, probeFailures: probed.failures.size, uncheckedProbes: probed.unchecked, unknownProbes: probed.unknown.size
     };
   };
 }
