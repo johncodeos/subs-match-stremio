@@ -56,7 +56,7 @@ export async function fetchPublicSource(url, { signal } = {}) {
   const incoming = await requestPublic(url, { signal });
   if (incoming.statusCode === 200) return sourceResponse(incoming);
   incoming.destroy();
-  throw new Error(`Stream source HTTP ${incoming.statusCode}`);
+  throw Object.assign(new Error(`Stream source HTTP ${incoming.statusCode}`), { status: incoming.statusCode });
 }
 
 const mediaHeaderNames = ['range', 'referer', 'origin', 'user-agent', 'authorization', 'cookie'];

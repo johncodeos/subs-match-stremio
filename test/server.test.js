@@ -174,7 +174,7 @@ test('retries a failed source immediately and reuses a recovered shortlist for a
     fetcher, probe: async () => { probes += 1; return ['el']; }, logger: { warn() {} }
   });
   const stream = async () => (await (await get(video)).json()).streams[0];
-  assert.match((await stream()).description, /Stream source unavailable/);
+  assert.equal((await stream()).url, source.url);
   assert.equal((await stream()).url, source.url);
   t.mock.timers.tick(59_000);
   assert.equal((await stream()).url, source.url);
@@ -219,9 +219,13 @@ test('a manifest URL is needed from a stream provider and secrets stay in local 
 test('combines configured stream add-ons and tolerates one being unavailable', async (t) => {
   const secondary = new URL('https://backup.example/manifest.json');
   const queried = [];
+  let primaryLookups = 0;
   const fetcher = async (url) => {
     queried.push(url.host);
-    if (url.host === 'streams.example') return new Response(null, { status: 503 });
+    if (url.host === 'streams.example') {
+      if (url.pathname.includes('/stream/')) primaryLookups++;
+      return new Response(null, { status: 503 });
+    }
     if (url.host === 'backup.example') return Response.json({ streams: [unmatched, source] });
     return Response.json({ status: true, subtitles: [{
       season: 2, episode: 3, release_name: '1080p - 720p YTS.AG',
@@ -233,6 +237,7 @@ test('combines configured stream add-ons and tolerates one being unavailable', a
   });
   const { streams } = await (await get(video.replaceAll(':', '%3A'))).json();
   assert.deepEqual(new Set(queried), new Set(['streams.example', 'backup.example', 'api.subdl.com']));
+  assert.equal(primaryLookups, 1);
   assert.match(streams[0].description, /Likely · YTS/);
   assert.deepEqual(streams[1], unmatched);
 });
@@ -719,4 +724,50 @@ test('an unreadable container does not turn an inconclusive zero into a cached n
   const reopened = await (await get(video)).json();
   assert.match(reopened.streams[0].description, /🇬🇷 Embedded/);
   assert.equal(checks, 2);
+});
+
+test('a timed-out full source recovers within the same request and is tried only twice', async (t) => {
+  let calls = 0;
+  let timedOut = false;
+  const fetcher = async (url, { signal }) => {
+    if (url.hostname !== 'streams.example') return Response.json({ data: [] });
+    calls++;
+    if (calls === 1) {
+      await new Promise((_, reject) => {
+        signal.addEventListener('abort', () => {
+          timedOut = signal.reason.name === 'TimeoutError';
+          reject(signal.reason);
+        }, { once: true });
+      });
+    }
+    return Response.json({ streams: [source] });
+  };
+  const get = await listen(t, {
+    manifestUrls: [apiManifest], openSubtitlesKey: 'fixture', shortlist: true, streamSourceTimeoutMs: 25
+  }, { fetcher, probe: async () => ['el'] });
+  const result = await (await get(video)).json();
+  assert.equal(timedOut, true);
+  assert.equal(calls, 2);
+  assert.equal(result.streams[0].url, source.url);
+  assert.match(result.streams[0].description, /🇬🇷 Embedded/);
+});
+
+test('a transient stream error is retried once, but permanent errors and empty results are not retried', async (t) => {
+  for (const [status, message] of [
+    [200, /No streams available/], [401, /Stream source unavailable/], [429, /Stream source unavailable/],
+    [503, /Stream source unavailable/]
+  ]) {
+    let calls = 0;
+    const get = await listen(t, { manifestUrls: [apiManifest], openSubtitlesKey: 'fixture', shortlist: true }, {
+      fetcher: async (url) => {
+        if (url.hostname !== 'streams.example') return Response.json({ data: [] });
+        calls++;
+        return status === 200 ? Response.json({ streams: [] }) : new Response(null, { status });
+      },
+      logger: { warn() {} }
+    });
+    const result = await (await get(video)).json();
+    assert.match(result.streams[0].description, message);
+    assert.equal(calls, status === 503 ? 2 : 1);
+  }
 });

@@ -2,7 +2,7 @@ export async function fetchBytes(url, { limit, timeout = 6500, fetcher = fetch }
   const response = await fetcher(url, { signal: AbortSignal.timeout(timeout) });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(`HTTP ${response.status}`);
+    throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
   }
   const reader = response.body?.getReader();
   if (!reader) return Buffer.alloc(0);

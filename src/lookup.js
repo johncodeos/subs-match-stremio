@@ -8,6 +8,11 @@ import { streamSourceTimeoutSeconds } from './settings.js';
 export const shortlistLimit = 12;
 export const fastMatchMinimum = 8;
 const fastSourceTimeoutMs = 5000;
+const fullSourceRetryTimeoutMs = 8000;
+const transientNetworkCodes = new Set([
+  'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EAI_AGAIN', 'EPIPE', 'ENETUNREACH', 'EHOSTUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT', 'UND_ERR_SOCKET'
+]);
 const probeBudget = 16;
 const probeConcurrency = 6;
 const probeRetryBudget = 3;
@@ -173,14 +178,34 @@ function usableStreamResult(result) {
   return result.status === 'fulfilled' && Array.isArray(result.value?.streams);
 }
 
+function shouldRetryStreamSource(result) {
+  if (result.status !== 'rejected') return false;
+  const error = result.reason;
+  if (Number.isInteger(error?.status)) return error.status === 408 || (error.status >= 500 && error.status < 600);
+  if (error?.name === 'TimeoutError') return true;
+  const code = error?.cause?.code ?? error?.code;
+  return transientNetworkCodes.has(code) || (code == null && error?.name === 'TypeError' && error.message === 'fetch failed');
+}
+
 export function createLookup({ config, providers, fetcher, confirmations, logger, cache, probeFetcher = fetcher,
   probe = createEmbeddedProbe({ fetcher: probeFetcher, cache }) }) {
   const languages = config.languages ?? [];
   const timeout = config.streamSourceTimeoutMs ?? streamSourceTimeoutSeconds.default * 1000;
-  const streamsByTitle = cached(
-    (type, id) => Promise.allSettled(config.manifestUrls.map((url) => fetchJson(upstreamStreamUrl(url, type, id), fetcher, { timeout }))),
-    { ttl: 20_000, capacity: 24, shouldCache: (upstreams) => upstreams.every(usableStreamResult) }
-  );
+  const streamsByTitle = cached(async (type, id) => {
+    const urls = config.manifestUrls.map((url) => upstreamStreamUrl(url, type, id));
+    const query = (url, timeBudget) => fetchJson(url, fetcher, { timeout: timeBudget });
+    const first = await Promise.allSettled(urls.map((url) => query(url, timeout)));
+    if (first.some((result) => usableStreamResult(result) && result.value.streams.length)) return first;
+
+    // Only wait again when there are no streams and a full source may recover.
+    // Keep successful empty responses and permanent errors unchanged.
+    const positions = first.flatMap((result, index) => shouldRetryStreamSource(result) ? [index] : []);
+    if (!positions.length) return first;
+    const second = await Promise.allSettled(positions.map((index) =>
+      query(urls[index], Math.min(timeout, fullSourceRetryTimeoutMs))));
+    positions.forEach((index, retryIndex) => { first[index] = second[retryIndex]; });
+    return first;
+  }, { ttl: 20_000, capacity: 24, shouldCache: (upstreams) => upstreams.every(usableStreamResult) });
 
   async function checkFastSource(type, id, video, setsPending) {
     const url = upstreamStreamUrl(config.fastManifestUrl, type, id);

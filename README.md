@@ -39,7 +39,7 @@ For a new hosted installation, add a stream add-on manifest and at least one sub
 
 ### Speed and results
 
-In **Configure → Advanced options**, **Stream source timeout (seconds)** sets how long Subs Match waits for each full stream source. It defaults to 15 seconds and accepts whole numbers from 1 to 30. Subtitle searches and media checks can add time.
+In **Configure → Advanced options**, **Stream source timeout (seconds)** sets how long Subs Match waits for each full stream source. It defaults to 15 seconds and accepts whole numbers from 1 to 30. Subtitle searches and media checks can add time. If no full source returns streams and a request times out or fails temporarily, Subs Match retries that request once within the same load, for at most eight additional seconds. Successful empty replies and rate limits do not trigger this retry.
 
 Keep your main stream add-on link in **Stream sources**. To enable early results, add a separate **Fast stream add-on link** under **Advanced options**, such as an AIOStreams Fast variant. Subs Match queries both at the same time and gives the fast source up to five seconds, within your configured timeout. It returns an early shortlist if it finds at least eight exact-or-better matches per selected language before the full stream list arrives. Otherwise it uses the full search.
 
