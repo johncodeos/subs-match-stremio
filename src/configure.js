@@ -158,6 +158,8 @@ button:hover{background:var(--brand-hover)}
 .language-option{display:flex;align-items:center;gap:8px;font-weight:400;padding:9px 10px;border:1px solid var(--field-line);border-radius:8px;background:var(--field);cursor:pointer}
 .language-option:has(input:checked){border-color:var(--accent);background:var(--tint)}
 .language-option input{width:auto;height:auto;margin:0;accent-color:var(--brand)}
+.original-language-option{margin-top:12px}
+.original-language-option .help{margin-top:6px}
 .language-flag{font-size:17px;line-height:1}
 .stream-preview{min-width:0;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
 .stream-preview figcaption{color:var(--muted);font-size:13px;margin-bottom:4px}
@@ -231,7 +233,7 @@ function languageField(selected) {
   </div>`;
 }
 
-function page(config, csrf, { error = '', saved = false, basePath = '', signup = false } = {}) {
+function page(config, csrf, { error = '', saved = false, basePath = '', signup = false, originalLanguageAvailable = false } = {}) {
   const { settings } = config;
   const { min, max, default: defaultTimeout } = streamSourceTimeoutSeconds;
   const live = isLive(config);
@@ -269,7 +271,18 @@ ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
     <div class="setup-group" role="group" aria-labelledby="languages" data-required-message="Choose at least one subtitle language.">
       <h2 id="languages">Subtitle languages <span class="required-mark" aria-hidden="true">*</span></h2>
       <p class="help">Matches and embedded detection run for the languages you pick.</p>
-      ${languageField(config.languages ?? [])}
+      ${languageField(config.languages)}
+      <div class="field original-language-option">
+        ${originalLanguageAvailable ? '<input type="hidden" name="ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS" value="0">' : ''}
+        <label class="language-option">
+          <input type="checkbox" name="ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS" value="1"
+            aria-describedby="original-language-help"${config.showOriginalLanguageStreams ? ' checked' : ''}${originalLanguageAvailable ? '' : ' disabled'}>
+          <span>Include unsubtitled streams for titles in my languages</span>
+        </label>
+        <p class="help" id="original-language-help">${originalLanguageAvailable
+          ? 'In the matched shortlist, also show streams when the title’s original language is one of your selected subtitle languages. Matches still come first.'
+          : 'This option requires a TMDB API key to be configured by the server host.'}</p>
+      </div>
       <p class="field-error" role="alert" data-required-error></p>
     </div>
     <div class="setup-group" role="group" aria-labelledby="providers" data-required-message="${setupRequirements.providers}">
@@ -442,7 +455,7 @@ function isConfigurePost(req, origin) {
     req.headers['content-type']?.split(';')[0] === 'application/x-www-form-urlencoded';
 }
 
-function formSettings(form) {
+function formSettings(form, originalLanguageAvailable) {
   const patch = {};
   for (const name of Object.keys(fields)) {
     const value = form.get(name)?.trim();
@@ -451,6 +464,9 @@ function formSettings(form) {
   }
   if (form.has('LANGUAGES')) patch.LANGUAGES = form.getAll('LANGUAGES').filter(Boolean).join(',');
   if (form.has('STREAM_SOURCE_TIMEOUT_SECONDS')) patch.STREAM_SOURCE_TIMEOUT_SECONDS = form.get('STREAM_SOURCE_TIMEOUT_SECONDS');
+  if (originalLanguageAvailable && form.has('ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS')) {
+    patch.ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS = form.getAll('ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS').includes('1') ? '1' : '0';
+  }
   if (form.has('STREAM_LIST')) patch.STREAM_LIST = form.get('STREAM_LIST');
   if (form.has('EXACT_MATCH_POSITION')) patch.EXACT_MATCH_POSITION = form.get('EXACT_MATCH_POSITION');
   return patch;
@@ -608,7 +624,7 @@ export function createConfigureHandler(store, logger, tools) {
           return writePage(res, 200, installPage(store.get(), basePath));
         }
         const html = checking ? await checkPage(store, csrf, url, tools, basePath)
-          : page(store.get(), csrf, { saved: url.searchParams.get('saved') === '1', basePath });
+          : page(store.get(), csrf, { saved: url.searchParams.get('saved') === '1', basePath, originalLanguageAvailable: tools.originalLanguageAvailable });
         return writePage(res, 200, html);
       } catch {
         logger.warn('Could not check the title.');
@@ -655,7 +671,7 @@ export function createConfigureHandler(store, logger, tools) {
       }
 
       const password = form.get('install_password') ?? '';
-      await store.save(formSettings(form), { password, authenticatedHash: session?.hash });
+      await store.save(formSettings(form, tools.originalLanguageAvailable), { password, authenticatedHash: session?.hash });
       if (password) {
         sessions.clear();
         attempts = 0;
@@ -670,20 +686,20 @@ export function createConfigureHandler(store, logger, tools) {
           if (timingItem) url.searchParams.set('id', timingItem.id);
           return writePage(res, 400, await checkPage(store, csrf, url, tools, basePath, error.message));
         }
-        return writePage(res, 400, page(store.get(), csrf, { error: error.message, basePath }));
+        return writePage(res, 400, page(store.get(), csrf, { error: error.message, basePath, originalLanguageAvailable: tools.originalLanguageAvailable }));
       }
       if (checking) {
         logger.warn('Could not save confirmed timing.');
         return writePage(res, 500, layout('Check a title', `<p role="alert">Could not save the timing on this server.</p><a href="${basePath}/configure/check">Back to title check</a>`, basePath));
       }
       logger.warn('Could not save local settings.');
-      return writePage(res, 500, page(store.get(), csrf, { error: 'Could not save the settings. Try again.', basePath }));
+      return writePage(res, 500, page(store.get(), csrf, { error: 'Could not save the settings. Try again.', basePath, originalLanguageAvailable: tools.originalLanguageAvailable }));
     }
   };
   return { handle, startSession };
 }
 
-export function createSignupHandler(profiles, register, logger) {
+export function createSignupHandler(profiles, register, logger, originalLanguageAvailable = false) {
   const csrf = randomBytes(24).toString('base64url');
   const address = new URL(profiles.blank.publicUrl);
   const basePath = address.pathname.replace(/\/$/, '');
@@ -696,7 +712,7 @@ export function createSignupHandler(profiles, register, logger) {
       return req.method === 'GET' ? writePage(res, 200, fieldsScript, 'text/javascript; charset=utf-8')
         : writePage(res, 405, 'Use GET.');
     }
-    const show = (status, error = '') => writePage(res, status, page(profiles.blank, csrf, { basePath, signup: true, error }));
+    const show = (status, error = '') => writePage(res, status, page(profiles.blank, csrf, { basePath, signup: true, error, originalLanguageAvailable }));
     if (req.method === 'GET') return show(200);
     if (req.method !== 'POST') return writePage(res, 405, 'Use GET or POST.');
     if (!isConfigurePost(req, address.origin)) return writePage(res, 403, 'Submit the form from Configure.');
@@ -715,7 +731,7 @@ export function createSignupHandler(profiles, register, logger) {
         return show(429, 'This server has received too many setup requests. Try again later.');
       }
       attempts += 1;
-      const profile = await profiles.create(formSettings(form), password);
+      const profile = await profiles.create(formSettings(form, originalLanguageAvailable), password);
       const installedUrl = new URL(profiles.blank.publicUrl + installPath(profile.settings.get().installation));
       return register(profile).configure.startSession(res, installedUrl, '/configure?install=1#install-addon');
     } catch (error) {

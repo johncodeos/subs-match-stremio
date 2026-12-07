@@ -51,7 +51,7 @@ test('local settings are saved privately, applied in place, and survive a restar
       language: 'el', release: 'Movie.1080p-YTS.AG', files: [{ file_id: 42 }], feature_details: { imdb_id: 1234567 }
     } }] });
   };
-  const server = createAddon(settings.get(), { settings, fetcher });
+  const server = createAddon(settings.get(), { settings, fetcher, originalLanguage: async () => 'el' });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise((resolve) => server.close(resolve)));
@@ -79,6 +79,7 @@ test('local settings are saved privately, applied in place, and survive a restar
   assert.match(html, /name="STREAM_SOURCE_TIMEOUT_SECONDS" type="number"\s+min="1" max="30" step="1" value="15"/);
   assert.match(html, /name="FAST_STREAM_ADDON_MANIFEST"[^>]+aria-describedby="fast-stream-source-help"/);
   assert.match(html, /Matched shortlist/);
+  assert.match(html, /name="ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS" value="1"\s+aria-describedby="original-language-help">/);
   assert.match(html, /<option value="end" selected>End<\/option>/);
   assert.match(html, /Stream preview/);
   assert.match(html, /Stream sources <span class="required-mark" aria-hidden="true">\*<\/span>/);
@@ -151,6 +152,16 @@ test('local settings are saved privately, applied in place, and survive a restar
   assert.deepEqual(await (await reveal('SUBSOURCE_API_KEY')).json(), { value: 'new-source-secret' });
   assert.match(after, /https:\/\/example\.com\/private-manifest-token\/manifest\.json<\/textarea>/);
   assert.doesNotMatch(after, /new-open-secret|new-source-secret|legacy-subdl-secret/);
+  const optIn = new URLSearchParams([
+    ['ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS', '0'], ['ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS', '1'], ['csrf', csrf]
+  ]);
+  assert.equal((await fetch(origin + '/configure', {
+    method: 'POST', redirect: 'manual', headers: { Origin: origin }, body: optIn
+  })).status, 303);
+  assert.match(await (await fetch(origin + '/configure')).text(), /original-language-help" checked>/);
+  assert.equal((await openSettings(env, file)).get().showOriginalLanguageStreams, true);
+  assert.equal((await post({ ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS: '0' })).status, 303);
+  assert.equal((await openSettings(env, file)).get().showOriginalLanguageStreams, false);
   assert.equal((await post({ SUBSOURCE_API_KEY: '' })).status, 303);
   assert.deepEqual(await (await reveal('SUBSOURCE_API_KEY')).json(), { value: 'new-source-secret' });
   assert.equal((await post({ clear_SUBSOURCE_API_KEY: '1' })).status, 303);
@@ -385,7 +396,7 @@ test('public Configure creates separate installations with independent settings 
   const keys = [];
   const timeouts = t.mock.method(AbortSignal, 'timeout');
   const timeoutFor = (signal) => timeouts.mock.calls.find(({ result }) => result === signal)?.arguments[0];
-  const server = createAddon(initial, { settings: ownerSettings, profiles,
+  const server = createAddon(initial, { settings: ownerSettings, profiles, originalLanguage: async () => 'el',
     publicProbeFetcher: async () => new Response(null, { status: 404 }),
     publicSourceFetcher: async (url, { signal }) => {
       if (url.pathname.endsWith('.json')) sources.push([url.hostname, timeoutFor(signal)]);
@@ -456,7 +467,7 @@ test('public Configure creates separate installations with independent settings 
     assert.ok(!editor.includes(key));
     return { token, configure: location.pathname, cookie, key, password, csrf: csrfFrom(editor) };
   }
-  const a = await register('first');
+  const a = await register('first', { ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS: '1' });
   const b = await register('second', { STREAM_SOURCE_TIMEOUT_SECONDS: '20' });
   assert.notEqual(a.token, b.token);
   assert.equal((await profiles.get(b.token)).settings.get().streamSourceTimeoutMs, 20_000);
@@ -506,6 +517,8 @@ test('public Configure creates separate installations with independent settings 
 
   const restored = await openProfiles(initial, files);
   assert.equal((await restored.get(a.token)).settings.get().shortlist, true);
+  assert.equal((await restored.get(a.token)).settings.get().showOriginalLanguageStreams, true);
+  assert.equal((await restored.get(b.token)).settings.get().showOriginalLanguageStreams, false);
   assert.equal((await restored.get(b.token)).settings.get().shortlist, false);
   assert.equal((await restored.get(a.token)).settings.get().streamSourceTimeoutMs, 15_000);
   assert.equal((await restored.get(b.token)).settings.get().streamSourceTimeoutMs, 25_000);
@@ -520,4 +533,14 @@ test('public Configure creates separate installations with independent settings 
   }
   assert.deepEqual(sources, [['first.example', 15_000], ['second.example', 25_000]]);
   assert.deepEqual(keys, [a.key, b.key]);
+});
+
+
+test('legacy Greek setting migrates without losing opt-in, and explicit false wins', () => {
+  assert.equal(readConfig({}).showOriginalLanguageStreams, false);
+  assert.equal(readConfig({ ALLOW_GREEK_ORIGINAL_WITHOUT_SUBS: '1' }).showOriginalLanguageStreams, true);
+  assert.equal(readConfig({
+    ALLOW_GREEK_ORIGINAL_WITHOUT_SUBS: '1',
+    ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS: '0'
+  }).showOriginalLanguageStreams, false);
 });

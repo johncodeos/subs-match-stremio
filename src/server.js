@@ -151,6 +151,7 @@ export function createAddon(initial, {
     }
     const purpose = 'confirmation' + token;
     const configure = createConfigureHandler(sourceSettings, logger, {
+      originalLanguageAvailable: Boolean(originalLanguage),
       lookup: (type, id) => getRuntime().lookup(type, id),
       confirmations: timing,
       token: (item) => encode(purpose, item),
@@ -180,7 +181,7 @@ export function createAddon(initial, {
     return contexts.get(profile);
   };
   const publicAddress = new URL(publicUrl);
-  const signup = profiles && createSignupHandler(profiles, register, logger);
+  const signup = profiles && createSignupHandler(profiles, register, logger, Boolean(originalLanguage));
 
   return createServer(async (req, res) => {
     console.log('REQ', req.method, req.url.split('?')[0]);
@@ -307,6 +308,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       try { tmdbKey = readFileSync(credentials + '/tmdb-original-language', 'utf8').trim(); }
       catch (error) { if (error.code !== 'ENOENT') console.warn('Could not read the original language credential.'); }
     }
+    tmdbKey ||= process.env.TMDB_API_KEY?.trim() ?? '';
     const originalLanguage = tmdbKey ? createOriginalLanguageResolver(tmdbKey) : undefined;
     const server = createAddon(config, { settings, confirmations, profiles, cache, originalLanguage });
     server.on('error', ({ code }) => {

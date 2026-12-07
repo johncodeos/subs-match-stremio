@@ -772,7 +772,7 @@ test('a transient stream error is retried once, but permanent errors and empty r
   }
 });
 
-test('Greek-original fallback serves unmatched sources only for the opted-in profile', async (t) => {
+test('original-language fallback serves unmatched sources only for selected languages in the opted-in profile', async (t) => {
   const film = '/stream/movie/tt1234567.json';
   const upstreamNotice = { name: 'Notice', externalUrl: 'https://streams.example/status' };
   const lookupCalls = [];
@@ -786,11 +786,12 @@ test('Greek-original fallback serves unmatched sources only for the opted-in pro
   const deps = { fetcher, probe: async () => [], originalLanguage: async (target) => {
     lookupCalls.push(target.type + ':' + target.titleId);
     if (target.titleId === 'tt7654321') throw new Error('Metadata timeout');
-    return target.titleId === 'tt9999999' ? 'ko' : 'el';
+    if (target.titleId === 'tt3333333') return null;
+    return { tt9999999: 'ko', tt2222222: 'en' }[target.titleId] ?? 'el';
   }};
-  const get = await listen(t, { ...config, allowGreekOriginal: true }, deps);
+  const get = await listen(t, { ...config, showOriginalLanguageStreams: true, languages: ['el', 'en'] }, deps);
   const control = await listen(t, config, deps);
-  for (const route of [film, video]) {
+  for (const route of [film, video, '/stream/movie/tt2222222.json']) {
     const response = await get(route);
     const result = await response.json();
     assert.deepEqual(result.streams, [source, unmatched]);
@@ -798,6 +799,7 @@ test('Greek-original fallback serves unmatched sources only for the opted-in pro
   }
   for (const [server, route] of [
     [get, '/stream/movie/tt9999999.json'],
+    [get, '/stream/movie/tt3333333.json'],
     [get, '/stream/movie/tt7654321.json'],
     [control, film]
   ]) {
@@ -806,7 +808,7 @@ test('Greek-original fallback serves unmatched sources only for the opted-in pro
     assert.equal(streams[0].url, undefined);
     assert.ok(streams[0].externalUrl);
   }
-  assert.deepEqual(lookupCalls, ['movie:tt1234567', 'series:tt1234567', 'movie:tt9999999', 'movie:tt7654321']);
+  assert.deepEqual(lookupCalls, ['movie:tt1234567', 'series:tt1234567', 'movie:tt2222222', 'movie:tt9999999', 'movie:tt3333333', 'movie:tt7654321']);
   assert.ok(subtitleCalls >= 2);
 });
 

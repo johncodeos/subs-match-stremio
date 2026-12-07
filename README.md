@@ -179,6 +179,8 @@ Other languages use the same wording with their own flag and name — `🇫🇷 
 
 **Stream list.** By default the **Matched shortlist** shows up to 12 streams with matching or embedded subtitles. Both list modes collapse duplicate playback sources. When the shortlist is empty, a message opens the title check. Choose **All streams, matches first** to see the full list of distinct streams.
 
+**Original-language streams.** Turn on **Include unsubtitled streams for titles in my languages** in Configure to include playable streams in the matched shortlist if TMDB confirms that a movie or series was originally made in one of your selected subtitle languages. Subtitle matches still appear first. Unknown or other languages keep the regular filter. This is title-level metadata, not a check of an individual file’s audio tracks. Self-hosts can enable the checkbox with a TMDB v3 `TMDB_API_KEY` in the server environment or a systemd credential named `tmdb-original-language`.
+
 **Checking a title.** Open **Check a movie or episode** in Configure and paste a Stremio detail link, IMDb ID, or TMDB ID. You get the stream count, each subtitle provider's status, and the release details behind the best matches.
 
 **Saving a timing.** After playback, find the stream by the short File ID shown on its subtitle label, enter an optional delay in seconds, and press **Timing is good**. A positive number shows the subtitles later. A negative number shows them earlier. **Remove confirmation** undoes it. Confirmations apply to the exact file, identified by video hash, filename plus byte size, or playback source. They are stored in `.confirmations.json` for the owner and in `.installations/` for shared installations.
