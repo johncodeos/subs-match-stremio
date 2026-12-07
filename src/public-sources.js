@@ -75,7 +75,7 @@ export async function fetchPublicMedia(url, { signal, headers } = {}, send = req
     if (statusCode === 200 || statusCode === 206) return sourceResponse(incoming);
     incoming.destroy();
     if (!redirectStatuses.has(statusCode) || !location || redirects === mediaRedirectLimit) {
-      throw new Error(`Media probe HTTP ${statusCode}`);
+      throw Object.assign(new Error(`Media probe HTTP ${statusCode}`), { status: statusCode });
     }
     const next = new URL(location, url);
     // A CDN redirect needs the byte range, but not credentials from the original host.

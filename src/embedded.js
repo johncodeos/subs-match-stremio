@@ -257,7 +257,7 @@ async function fetchRange(url, fetcher, range, limit, headers, requirePartial) {
   });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(`HTTP ${response.status}`);
+    throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
   }
   const partial = response.status === 206 || Boolean(response.headers.get('content-range'));
   if (requirePartial && !partial) {
@@ -331,11 +331,18 @@ export function createEmbeddedProbe({ fetcher = fetch, head = headLimit, tail = 
     return result;
   };
   const cachedLoad = cached(load, { ttl: 10 * 60_000, capacity: 200 });
-  return (stream) => {
+  const inspect = async (stream) => {
     const url = typeof stream?.url === 'string' ? stream.url : '';
-    if (!url) return Promise.resolve(undefined);
+    if (!url) return { languages: undefined };
     const saved = cache?.get(url);
-    if (Array.isArray(saved)) return Promise.resolve(saved);
-    return cachedLoad(url, stream).catch(() => undefined);
+    if (Array.isArray(saved)) return { languages: saved };
+    try {
+      return { languages: await cachedLoad(url, stream) };
+    } catch (error) {
+      const status = error?.status;
+      // Do not immediately retry expired URLs, permission failures or rate limits.
+      return { failed: true, retryable: status == null || status === 408 || status >= 500 };
+    }
   };
+  return Object.assign(async (stream) => (await inspect(stream)).languages, { inspect });
 }

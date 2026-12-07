@@ -387,6 +387,7 @@ function diagnostics(report, id, csrf, tools, basePath) {
     </dl>
     <ul>${providers}</ul>
     ${report.searchedMore ? '<p class="help">An additional subtitle search was run for this title.</p>' : ''}
+    ${report.probeFailures ? `<p class="help">Embedded subtitle checks incomplete: ${report.probeFailures} video files.</p>` : ''}
     ${status ? `<p role="status">${status}</p>` : '<p class="help">After checking playback, use the File ID on the subtitle label to find the same stream here. Positive delay shows subtitles later and negative delay shows them earlier.</p>'}
   </section>
   ${report.matchedRows.slice(0, shortlistLimit).map((row) => `<section>

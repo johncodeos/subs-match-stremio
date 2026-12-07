@@ -195,7 +195,12 @@ test('probing a host that fails or serves no container leaves the answer unknown
   const probe = createEmbeddedProbe({ fetcher: async () => new Response('not a media file') });
   assert.equal(await probe({ url: 'https://files.example/movie.mkv' }), undefined);
   const failing = createEmbeddedProbe({ fetcher: async () => new Response(null, { status: 403 }) });
-  assert.equal(await failing({ url: 'https://files.example/movie.mkv' }), undefined);
+  const stream = { url: 'https://files.example/movie.mkv' };
+  assert.equal(await failing(stream), undefined);
+  assert.deepEqual(await failing.inspect(stream), { failed: true, retryable: false });
+  assert.deepEqual(await probe.inspect(stream), { languages: undefined });
+  const limited = createEmbeddedProbe({ fetcher: async () => new Response(null, { status: 429 }) });
+  assert.deepEqual(await limited.inspect(stream), { failed: true, retryable: false });
 });
 
 test('a failed probe is retried instead of cached as unknown', async () => {
@@ -206,7 +211,7 @@ test('a failed probe is retried instead of cached as unknown', async () => {
     return new Response(mkv(mkvTrack(0x11, 'gre')), { status: 200 });
   } });
   const stream = { url: 'https://files.example/movie.mkv' };
-  assert.equal(await probe(stream), undefined);
+  assert.deepEqual(await probe.inspect(stream), { failed: true, retryable: true });
   assert.deepEqual(await probe(stream), ['el']);
   assert.equal(failures, 2);
 });
@@ -230,4 +235,13 @@ test('probe answers survive a restart through the on-disk cache', async (t) => {
   const restarted = createEmbeddedProbe({ fetcher, cache: openProbeCache(file) });
   assert.deepEqual(await restarted({ url: 'https://files.example/movie.mkv' }), ['el']);
   assert.equal(calls.length, 1);
+});
+
+test('a shared-profile media probe does not retry permission errors or rate limits', async () => {
+  for (const [statusCode, retryable] of [[403, false], [429, false], [503, true]]) {
+    const fetcher = (url, options) => fetchPublicMedia(url, options, async () =>
+      Object.assign(Readable.from([]), { statusCode, headers: {} }));
+    const probe = createEmbeddedProbe({ fetcher });
+    assert.deepEqual(await probe.inspect({ url: 'https://media.example/video.mkv' }), { failed: true, retryable });
+  }
 });

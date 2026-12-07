@@ -572,3 +572,71 @@ test('rejects unsupported language codes in settings', () => {
   assert.throws(() => readConfig({ LANGUAGES: '' }), /Choose at least one subtitle language/);
   assert.deepEqual(readConfig({ LANGUAGES: 'fr,el' }).languages, ['el', 'fr']);
 });
+
+
+const noCaptionCandidates = () => Response.json({
+  status: true, results: [{ imdb_id: 'tt1234567' }], subtitles: []
+});
+
+test('a transient embedded check is retried and shows Greek on the first Stremio request', async (t) => {
+  let checks = 0;
+  const probe = Object.assign(async () => undefined, {
+    inspect: async () => ++checks === 1
+      ? { failed: true, retryable: true }
+      : { languages: ['el'] }
+  });
+  const get = await listen(t, { manifestUrls: [apiManifest], apiKey: 'fixture', shortlist: true }, {
+    fetcher: async (url) => url.host === 'streams.example'
+      ? Response.json({ streams: [source] }) : noCaptionCandidates(),
+    probe
+  });
+  const first = await (await get(video)).json();
+  assert.equal(checks, 2);
+  assert.equal(first.streams.length, 1);
+  assert.equal(first.streams[0].url, source.url);
+  assert.match(first.streams[0].description, /🇬🇷 Embedded/);
+  const reopened = await (await get(video)).json();
+  assert.match(reopened.streams[0].description, /🇬🇷 Embedded/);
+  assert.equal(checks, 2);
+});
+
+test('an empty result with unresolved embedded checks is explicit and retry work is bounded', async (t) => {
+  const sources = Array.from({ length: 5 }, (_, i) => ({ ...source, url: `https://streams.example/video-${i}.mp4` }));
+  const counts = new Map();
+  const probe = Object.assign(async () => undefined, {
+    inspect: async (stream) => {
+      counts.set(stream.url, (counts.get(stream.url) ?? 0) + 1);
+      return { failed: true, retryable: stream.url !== sources[0].url };
+    }
+  });
+  const get = await listen(t, { manifestUrls: [apiManifest], apiKey: 'fixture', shortlist: true }, {
+    fetcher: async (url) => url.host === 'streams.example'
+      ? Response.json({ streams: sources }) : noCaptionCandidates(),
+    probe
+  });
+  const { streams } = await (await get(video)).json();
+  assert.equal(streams.length, 1);
+  assert.match(streams[0].description ?? streams[0].title, /Match check incomplete/);
+  assert.equal(counts.get(sources[0].url), 1);
+  assert.deepEqual([...counts.values()].sort(), [1, 1, 2, 2, 2]);
+});
+
+test('a confirmed embedded match avoids retrying failures on other streams', async (t) => {
+  let failedChecks = 0;
+  const probe = Object.assign(async () => undefined, {
+    inspect: async (stream) => {
+      if (stream.url === source.url) return { languages: ['el'] };
+      failedChecks += 1;
+      return { failed: true, retryable: true };
+    }
+  });
+  const get = await listen(t, { manifestUrls: [apiManifest], apiKey: 'fixture', shortlist: true }, {
+    fetcher: async (url) => url.host === 'streams.example'
+      ? Response.json({ streams: [source, unmatched] }) : noCaptionCandidates(),
+    probe
+  });
+  const { streams } = await (await get(video)).json();
+  assert.equal(streams.length, 1);
+  assert.match(streams[0].description, /🇬🇷 Embedded/);
+  assert.equal(failedChecks, 1);
+});
