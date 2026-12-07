@@ -386,7 +386,7 @@ test('the Greek shortlist shows a title-check link when releases do not match', 
       }
     }] });
   };
-  const get = await listen(t, { manifestUrls: [apiManifest], openSubtitlesKey: 'test-key', shortlist: true }, { fetcher });
+  const get = await listen(t, { manifestUrls: [apiManifest], openSubtitlesKey: 'test-key', shortlist: true }, { fetcher, probe: async () => [] });
   const { streams } = await (await get(video)).json();
   assert.deepEqual(streams, [{
     name: 'Subs Match',
@@ -671,4 +671,52 @@ test('the first stream request can find Greek outside the initial probe shortlis
   assert.match(first.streams[0].description, /🇬🇷 Embedded/);
   assert.equal(checked.length, 24);
   assert.equal(checked.includes(sources[24].url), false);
+});
+
+test('reopening keeps the same confirmed shortlist even if another provider timed out', async (t) => {
+  let searches = 0;
+  let otherChecks = 0;
+  const get = await listen(t, { manifestUrls: [apiManifest], apiKey: 'fixture', shortlist: true }, {
+    fetcher: async (url) => {
+      if (url.host === 'streams.example') return Response.json({ streams: [source, unmatched] });
+      searches++;
+      return new Response(null, { status: 429 });
+    },
+    probe: async (stream) => stream.url === source.url || ++otherChecks > 1 ? ['el'] : [],
+    logger: { warn() {} }
+  });
+  const first = await (await get(video)).json();
+  assert.equal(first.streams.length, 1);
+  assert.match(first.streams[0].description, /🇬🇷 Embedded/);
+  const reopened = await (await get(video)).json();
+  assert.deepEqual(reopened, first);
+  assert.equal(searches, 1);
+  assert.equal(otherChecks, 1);
+});
+
+test('a completed no-match result stays stable when immediately reopened', async (t) => {
+  let checks = 0;
+  const get = await listen(t, { manifestUrls: [apiManifest], apiKey: 'fixture', shortlist: true }, {
+    fetcher: async (url) => url.host === 'streams.example'
+      ? Response.json({ streams: [source] }) : noCaptionCandidates(),
+    probe: async () => { checks++; return []; }
+  });
+  const first = await (await get(video)).json();
+  assert.match(first.streams[0].description, /No Greek subtitles found/);
+  assert.deepEqual(await (await get(video)).json(), first);
+  assert.equal(checks, 1);
+});
+
+test('an unreadable container does not turn an inconclusive zero into a cached no-match', async (t) => {
+  let checks = 0;
+  const get = await listen(t, { manifestUrls: [apiManifest], apiKey: 'fixture', shortlist: true }, {
+    fetcher: async (url) => url.host === 'streams.example'
+      ? Response.json({ streams: [source] }) : noCaptionCandidates(),
+    probe: async () => ++checks === 1 ? undefined : ['el']
+  });
+  const first = await (await get(video)).json();
+  assert.match(first.streams[0].description, /Match check incomplete/);
+  const reopened = await (await get(video)).json();
+  assert.match(reopened.streams[0].description, /🇬🇷 Embedded/);
+  assert.equal(checks, 2);
 });

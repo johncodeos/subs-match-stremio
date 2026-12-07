@@ -33,6 +33,7 @@ async function inspectProbe(probe, stream, options) {
 async function probeStreams(streams, probe, languages) {
   const results = new Map();
   const failures = new Map();
+  const unknown = new Set();
   const seen = new Set();
   const candidates = [];
   for (const stream of streams) {
@@ -51,10 +52,11 @@ async function probeStreams(streams, probe, languages) {
       const result = await inspectProbe(probe, stream);
       if (result.failed) failures.set(stream.url, { stream, retryable: result.retryable });
       if (result.languages !== undefined) results.set(stream.url, result.languages);
+      else if (!result.failed) unknown.add(stream.url);
     }
   };
   await Promise.all(Array.from({ length: Math.min(probeConcurrency, first.length) }, worker));
-  return { results, failures, remaining: candidates.slice(probeBudget), unchecked: false };
+  return { results, failures, unknown, remaining: candidates.slice(probeBudget), unchecked: false };
 }
 
 async function recoverProbes(probed, probe) {
@@ -77,6 +79,7 @@ async function recoverProbes(probed, probe) {
       if (result.failed) probed.failures.set(stream.url, { stream, retryable: result.retryable });
       else probed.failures.delete(stream.url);
       if (result.languages !== undefined) probed.results.set(stream.url, result.languages);
+      else if (!result.failed) probed.unknown.add(stream.url);
     }
   };
   await Promise.all(Array.from({ length: Math.min(probeConcurrency, batch.length) }, worker));
@@ -263,7 +266,7 @@ export function createLookup({ config, providers, fetcher, confirmations, logger
     const selected = config.shortlist !== false ? matchedRows.slice(0, shortlistLimit) : rows;
     return {
       video, rows, selected, matchedRows, upstreamFailures, sets, searchedMore,
-      sourceCount: streams.length, languages, probeFailures: probed.failures.size, uncheckedProbes: probed.unchecked
+      sourceCount: streams.length, languages, probeFailures: probed.failures.size, uncheckedProbes: probed.unchecked, unknownProbes: probed.unknown.size
     };
   };
 }
@@ -278,7 +281,7 @@ export function emptyResult(report) {
   if (report.upstreamFailures || report.sets.some(({ available, extraFailed }) => !available || extraFailed)) {
     return { title: 'Match check incomplete', detail: 'No matches found in the available results. A provider search failed.' };
   }
-  if (report.probeFailures || report.uncheckedProbes) {
+  if (report.probeFailures || report.uncheckedProbes || report.unknownProbes) {
     return { title: 'Match check incomplete', detail: 'Some video files could not be checked for embedded subtitles. Try again.' };
   }
   if (report.sets.some(({ candidates }) => candidates.length)) {

@@ -216,7 +216,7 @@ test('title check remembers and removes a user-confirmed offset for the exact pl
   };
   const listeners = [];
   async function listen() {
-    const server = createAddon({ ...settings.get(), publicUrl }, { settings, confirmations, fetcher });
+    const server = createAddon({ ...settings.get(), publicUrl }, { settings, confirmations, fetcher, probe: async () => [] });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     listeners.push(server);

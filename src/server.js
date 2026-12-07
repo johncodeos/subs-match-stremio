@@ -106,13 +106,17 @@ export function createAddon(initial, {
   const cachedShortlist = cached(async (lookup, type, id) => {
     const report = await lookup(type, id, { allowFast: true });
     if (!report) return null;
-    const { video, selected, sets, upstreamFailures } = report;
+    const { video, selected, sets, upstreamFailures, sourceCount, probeFailures, uncheckedProbes, unknownProbes } = report;
     return {
       video, selected,
       emptyTitle: selected.length ? '' : emptyResult(report).title,
-      complete: !upstreamFailures && sets.every(({ available, extraFailed }) => available && !extraFailed)
+      // A verified shortlist stays stable on an immediate reopen. An empty
+      // answer is reusable only when sources were available and checks finished.
+      conclusiveEmpty: !selected.length && sourceCount > 0 && !upstreamFailures &&
+        !probeFailures && !uncheckedProbes && !unknownProbes &&
+        sets.every(({ available, extraFailed }) => available && !extraFailed)
     };
-  }, { ttl: 60_000, capacity: 64, shouldCache: (result) => result?.complete && result.selected.length > 0 });
+  }, { ttl: 60_000, capacity: 64, shouldCache: (result) => Boolean(result?.selected.length || result?.conclusiveEmpty) });
   const sign = (purpose, data) => createHmac('sha256', secret).update(purpose + ':' + data).digest('base64url');
   const encode = (purpose, payload) => {
     const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
