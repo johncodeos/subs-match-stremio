@@ -61,7 +61,7 @@ body.configure-theme{
 .placement label{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:5px 4px;border:1px solid var(--line);border-radius:4px;color:var(--muted);font-size:.78rem}
 .placement label:has(input:checked){background:var(--tint);border-color:var(--brand);color:var(--text)}
 .placement label input{accent-color:var(--brand);margin:0;flex-shrink:0}
-.locked-scaffold{opacity:.85}
+.locked-scaffold{opacity:.85;filter:blur(6px)}
 .locked-scaffold .configure-frame{min-height:42vh}
 .locked-skeleton{border-top:1px solid var(--line);padding-block:14px}
 .locked-skeleton div{height:44px;background:white;border:1px solid var(--line);border-radius:4px;margin:12px 0}
