@@ -9,6 +9,7 @@ import { InvalidSettings, fields, isLive, matchLabelPositions, setupRequirements
 
 const maxFormSize = 32 * 1024;
 const fieldsScript = readFileSync(new URL('./configure-fields.js', import.meta.url));
+const configureStyle = readFileSync(new URL('./configure-theme.css', import.meta.url), 'utf8');
 // Put English first, then follow Torrentio's Priority Language order.
 const configureLanguageOrder = ['en', 'ru', 'it', 'pt', 'es', 'fr', 'de', 'pl', 'ro', 'el', 'tr', 'ar'];
 
@@ -44,7 +45,10 @@ function streamField(name, value, { visibleLabel = false, helpId = '' } = {}) {
 function apiKeyField(name, settings, help) {
   const saved = Boolean(settings[name]);
   return `<div class="field" data-provider-field>
-    <div class="label-line"><label for="${name}">${fields[name]}</label>${saved ? '<span class="saved-tag">Saved</span>' : ''}</div>
+    <div class="provider-header">
+      <div class="label-line"><label for="${name}">${fields[name]}</label>${saved ? '<span class="saved-tag">Saved</span>' : ''}</div>
+      <button type="button" class="provider-remove" data-remove-provider="${name}" aria-label="Remove ${fields[name].replace(' API key', '')}" hidden>Remove</button>
+    </div>
     <div class="secret-input">
       <input id="${name}" name="${name}" type="password" maxlength="256"
         data-saved="${saved}" placeholder="${saved ? '••••••••••••' : 'Paste here'}"
@@ -69,7 +73,7 @@ const subtitleProviders = [
   ['SUBSOURCE_API_KEY', 'SubSource', '<a href="https://subsource.net/api-docs" target="_blank" rel="noreferrer">Get a SubSource API key</a> under API &amp; Plans in your account.']
 ];
 
-function layout(title, content, basePath = '') {
+function layout(title, content, basePath = '', configureTheme = false) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -108,6 +112,58 @@ textarea{height:auto;min-height:44px;padding:9px 12px;resize:vertical;overflow-w
 input::placeholder,textarea::placeholder{color:#a9c1df}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .help{font-size:13px;margin-top:5px}
+body:has(.configure-header){background:var(--bg)}
+main:has(.configure-header){max-width:1072px;padding:38px 28px}
+.configure-header{margin-bottom:24px;padding-bottom:22px;border-bottom:1px solid var(--line)}
+.configure-heading{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;flex-wrap:wrap}
+.configure-header h1{font-size:2rem;margin-bottom:3px}
+.configure-header .brand{gap:12px}
+.configure-header .brand img{width:48px;height:48px}
+.configure-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.configure-actions .sign-out,.configure-actions .check-link{margin:0}
+.configure-actions .check-link{display:inline-flex;align-items:center;min-height:44px;font-size:.875rem}
+.configure-actions .sign-out button{min-height:44px}
+.configure-header .status{margin-top:14px;padding:5px 0;border:0;border-radius:0;background:none;font-size:.875rem}
+.configure-frame{display:grid;grid-template-columns:208px minmax(0,1fr);gap:28px;align-items:start}
+.configure-guide{position:sticky;top:24px;padding-top:6px;min-width:0}
+.configure-guide h2{font-size:1.125rem;margin-bottom:5px}
+.configure-guide p{font-size:.875rem;color:var(--muted)}
+.configure-guide ul{list-style:none;padding:0;margin:13px 0 0;border-top:1px solid var(--line)}
+.configure-guide a{display:flex;align-items:center;min-height:44px;padding:6px 0;text-decoration:none;font-size:.875rem}
+.configure-guide a:hover{text-decoration:underline}
+.configure-frame .setup{padding:24px 28px}
+.configure-frame .setup-group + .setup-group{margin-top:24px;padding-top:22px}
+.configure-frame .disclosure summary{display:list-item;min-height:34px;padding-block:6px}
+[hidden]{display:none!important}
+.configure-frame input,.configure-frame textarea{caret-color:var(--accent)}
+.configure-frame [data-required-error]:not(:empty){margin-top:8px}
+.configure-frame :where(.setup-group h2,#advanced-options){scroll-margin-top:16px}
+.configure-frame .language-grid{grid-template-columns:repeat(auto-fit,minmax(min(152px,100%),1fr));gap:7px;margin:6px 0 0}
+.configure-frame .language-option{min-height:44px;min-width:0}
+.configure-frame .language-option:where(:hover):not(:has(input:disabled)){border-color:var(--accent)}
+.configure-frame .language-option:has(input:disabled){cursor:default;border-color:var(--line)}
+.configure-frame .language-option span{overflow-wrap:anywhere}
+.configure-frame .original-language-option{margin-top:14px}
+.language-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;min-height:36px;margin-top:3px}
+.language-count{color:var(--muted);font-size:.8125rem;font-variant-numeric:tabular-nums}
+.language-toggle{min-height:44px;padding:0 6px;background:none;border:0;color:var(--accent);font-size:.8125rem;font-weight:600}
+.language-toggle:hover{background:none;text-decoration:underline;text-underline-offset:3px}
+.password-disclosure{margin:0}
+.password-disclosure summary{margin-bottom:4px}
+.configure-frame .setup-action{width:auto;min-width:174px}
+@media(max-width:750px){
+  main:has(.configure-header){padding:24px 18px}
+  .configure-frame{display:block}
+  .configure-guide{display:none}
+}
+@media(max-width:480px){
+  main:has(.configure-header){padding-inline:14px}
+  .configure-frame .setup{padding:17px}
+  .configure-header .brand img{width:42px;height:42px}
+  .configure-frame .language-grid{grid-template-columns:repeat(auto-fit,minmax(min(124px,100%),1fr))}
+  .configure-frame .language-grid .language-option{font-size:.875rem;gap:6px;padding-inline:8px}
+  .configure-frame .setup-action{width:100%}
+}
 .setup{padding:22px 24px}
 .setup-group + .setup-group{margin-top:18px;padding-top:17px;border-top:1px solid var(--line)}
 .setup-group h2{font-size:17px;margin:0 0 6px}
@@ -172,9 +228,10 @@ button:hover{background:var(--brand-hover)}
 .secondary{background:var(--tint);color:var(--text);border-color:var(--field-line)}
 .secondary:hover{background:#173d67}
 @media(max-width:480px){main,main:has(.setup){padding:26px 16px}.setup,section{padding:17px}.brand{gap:12px}.brand img{width:48px;height:48px}.label-position{grid-template-columns:1fr;gap:10px}.status{display:block}.mode{display:block}.install-actions>*{width:100%;justify-content:center}}
+${configureTheme ? configureStyle : ''}
 </style>
 </head>
-<body>
+<body${configureTheme ? ' class="configure-theme"' : ''}>
 <main>
 ${content}
 </main>
@@ -219,11 +276,11 @@ function brand(basePath) {
 function installPage(config, basePath) {
   return layout('Install', `<header class="install-header">${brand(basePath)}</header>
 <script src="${basePath}/configure/fields.js" defer></script>
-${installSection(config, { ready: true, basePath })}`, basePath);
+${installSection(config, { ready: true, basePath })}`, basePath, true);
 }
 
 function languageField(selected) {
-  return `<div class="language-grid" role="group" aria-labelledby="languages-label">
+  return `<div class="language-grid" role="group" aria-labelledby="languages">
     ${configureLanguageOrder.map((code) => {
       const profile = languages[code];
       return `<label class="language-option"><input type="checkbox" name="LANGUAGES" value="${code}"${selected.includes(code) ? ' checked' : ''}>
@@ -233,6 +290,33 @@ function languageField(selected) {
   </div>`;
 }
 
+function setupBrand(basePath) {
+  return `<div class="setup-brand"><img src="${basePath}/addon-icon.png" alt="" width="37" height="37">Subs Match</div>`;
+}
+
+function exampleStream(config) {
+  const format = (lang, position) => streamMatchDescription(
+    'The Shawshank Redemption 1994\n▫ BluRay\n▫ 5.1 AAC\n▫ 7.42 GB', { score: 2, lang }, position);
+  const packs = Object.fromEntries(configureLanguageOrder.map((lang) => [
+    lang, Object.fromEntries(Object.keys(matchLabelPositions).map((position) => [position, format(lang, position)]))
+  ]));
+  const current = config.matchLabelPosition;
+  const labels = [['start', 'Start'], ['after-first-line', 'After title'], ['end', 'End']];
+  return `<figure class="web-example">
+    <figcaption>In Stremio Web</figcaption>
+    <div class="web-panel"><div class="web-group">Subs Match</div>
+      <div class="web-stream"><div class="web-text"><b>4K <small>hdr</small></b>
+        <pre data-web-preview aria-live="polite" aria-atomic="true" data-preview-by-language="${escapeHtml(JSON.stringify(packs))}">${escapeHtml(format(config.languages?.[0] ?? 'el', current))}</pre>
+      </div>
+      <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><circle cx="18" cy="18" r="18" fill="#ffffff15"/><path d="M15 12.5l8 5.5-8 5.5z" fill="#f3f4f6"/></svg>
+    </div></div>
+    <fieldset class="placement" data-preview-controls hidden><legend>Match label position</legend>
+      <div class="placement-options">${labels.map(([value, name]) =>
+        `<label><input name="preview-match-position" type="radio" value="${value}"${current === value ? ' checked' : ''}>${name}</label>`).join('')}</div>
+    </fieldset>
+  </figure>`;
+}
+
 function page(config, csrf, { error = '', saved = false, basePath = '', signup = false, originalLanguageAvailable = false } = {}) {
   const { settings } = config;
   const { min, max, default: defaultTimeout } = streamSourceTimeoutSeconds;
@@ -240,22 +324,36 @@ function page(config, csrf, { error = '', saved = false, basePath = '', signup =
   const examples = matchExamples(config.languages?.[0] ?? 'el');
   const ready = live ? 'Ready to match subtitles for movies and episodes.'
     : 'Add a stream add-on link and at least one subtitle API key to start matching your library.';
-  return layout('Configure', `<header>
-  ${brand(basePath)}
+  return layout('Configure', `<header class="configure-header">
+  <div class="configure-heading">
+  ${signup ? setupBrand(basePath) : brand(basePath)}
+  ${signup ? '' : '<nav class="configure-actions" aria-label="Configure actions">'}
   ${signup ? '' : `<a class="check-link" href="${basePath}/configure/check">Check a movie or episode</a>`}
   ${basePath && !signup ? `<form class="sign-out" method="post" action="${basePath}/configure/logout">
     <input type="hidden" name="csrf" value="${csrf}">
     <button class="secondary" type="submit">Lock Configure</button>
   </form>` : ''}
+  ${signup ? '' : '</nav>'}
+  </div>
   ${signup ? '' : `<p class="status"><strong class="mode">${live ? 'Live mode' : 'Setup needed'}</strong><span>${ready}</span></p>`}
 </header>
+${signup ? `<div class="setup-title"><h1>Set up Subs Match<span>.</span></h1><p class="sub">Find subtitles that match the release, before you press play.</p></div>
+<nav class="setup-steps" aria-label="Setup steps" data-wizard-nav hidden>
+  <button type="button" class="step-link" data-wizard-go="0"><span>01</span>Connections</button>
+  <button type="button" class="step-link" data-wizard-go="1"><span>02</span>Languages</button>
+  <button type="button" class="step-link" data-wizard-go="2"><span>03</span>Install</button>
+</nav>` : ''}
 ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
     : saved ? '<p class="notice" role="status">Settings saved. They apply to the next stream search.</p>' : ''}
-<form id="configure-settings" method="post" action="${basePath}/configure" autocomplete="off">
+<div class="configure-frame">
+<form id="configure-settings" method="post" action="${basePath}/configure" autocomplete="off"${signup ? ' data-wizard' : ''}>
   <script src="${basePath}/configure/fields.js" defer></script>
   <input type="hidden" name="csrf" value="${csrf}">
   <section class="setup" aria-label="Add-on settings">
-    <div class="setup-group" role="group" aria-labelledby="streams" data-required-message="${setupRequirements.streams}">
+    ${signup ? `<div class="setup-step" data-setup-step="0">
+      <h2 class="step-heading" tabindex="-1">Connect your sources</h2>
+      <p class="step-intro">Start with the add-on you already use to find streams. Add at least one subtitle provider.</p>` : ''}
+    <div class="setup-group" role="group" aria-labelledby="streams" data-required-fields="STREAM_ADDON_MANIFEST STREAM_ADDON_MANIFEST_2" data-required-message="${setupRequirements.streams}">
       <h2 id="streams">Stream sources <span class="required-mark" aria-hidden="true">*</span></h2>
       ${streamField('STREAM_ADDON_MANIFEST', settings.STREAM_ADDON_MANIFEST)}
       <p class="field-error" role="alert" data-required-error></p>
@@ -268,9 +366,29 @@ ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
         ${streamField('STREAM_ADDON_MANIFEST_2', settings.STREAM_ADDON_MANIFEST_2)}
       </details>
     </div>
-    <div class="setup-group" role="group" aria-labelledby="languages" data-required-message="Choose at least one subtitle language.">
+    <div class="setup-group" role="group" aria-labelledby="providers" data-required-fields="SUBDL_API_KEY OPENSUBTITLES_API_KEY SUBSOURCE_API_KEY" data-required-message="${setupRequirements.providers}">
+      <h2 id="providers">Subtitle providers <span class="required-mark" aria-hidden="true">*</span></h2>
+      <p class="help">Add at least one provider to search for subtitles.</p>
+      ${subtitleProviders.map(([name, , help]) => apiKeyField(name, settings, help)).join('')}
+      <details class="disclosure provider-picker" id="provider-picker" hidden>
+        <summary id="provider-picker-summary">Add provider</summary>
+        <label class="sr-only" for="add-provider">Subtitle provider</label>
+        <select id="add-provider">
+          <option value="">Choose a provider</option>
+          ${subtitleProviders.map(([name, label]) => `<option value="${name}">${label}</option>`).join('')}
+        </select>
+      </details>
+      <p class="field-error" role="alert" data-required-error></p>
+    </div>
+    ${signup ? `<div class="wizard-controls" data-wizard-only hidden><button type="button" data-wizard-go="1">Continue to languages</button></div></div>
+    <div class="setup-step" data-setup-step="1"><h2 class="step-heading" tabindex="-1">Choose subtitle languages</h2>` : ''}
+    <div class="setup-group" role="group" aria-labelledby="languages" data-required-fields="LANGUAGES" data-required-message="Choose at least one subtitle language.">
       <h2 id="languages">Subtitle languages <span class="required-mark" aria-hidden="true">*</span></h2>
       <p class="help">Matches and embedded detection run for the languages you pick.</p>
+      <div class="language-toolbar" hidden>
+        <span class="language-count" data-language-count></span>
+        <button class="language-toggle" type="button" data-language-toggle></button>
+      </div>
       ${languageField(config.languages)}
       <div class="field original-language-option">
         ${originalLanguageAvailable ? '<input type="hidden" name="ALLOW_ORIGINAL_LANGUAGE_WITHOUT_SUBS" value="0">' : ''}
@@ -285,22 +403,13 @@ ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
       </div>
       <p class="field-error" role="alert" data-required-error></p>
     </div>
-    <div class="setup-group" role="group" aria-labelledby="providers" data-required-message="${setupRequirements.providers}">
-      <h2 id="providers">Subtitle providers <span class="required-mark" aria-hidden="true">*</span></h2>
-      <p class="help">Add at least one provider to search for subtitles.</p>
-      ${subtitleProviders.map(([name, , help]) => apiKeyField(name, settings, help)).join('')}
-      <details class="disclosure provider-picker" id="provider-picker" hidden>
-        <summary id="provider-picker-summary">Add another provider</summary>
-        <label class="sr-only" for="add-provider">Subtitle provider</label>
-        <select id="add-provider">
-          <option value="">Choose a provider</option>
-          ${subtitleProviders.map(([name, label]) => `<option value="${name}">${label}</option>`).join('')}
-        </select>
-      </details>
-      <p class="field-error" role="alert" data-required-error></p>
-    </div>
+    ${signup ? `<div class="wizard-controls" data-wizard-only hidden><button type="button" class="wizard-back" data-wizard-go="0">Back</button>
+      <button type="button" data-wizard-go="2">Continue to install</button></div></div>
+    <div class="setup-step" data-setup-step="2"><h2 class="step-heading" tabindex="-1">Secure your configuration</h2>
+    <p class="step-intro">Choose the password you’ll use to edit this installation later.</p>` : ''}
     <div class="setup-group" role="group" aria-labelledby="configuration-password">
       <h2 id="configuration-password">Configuration password</h2>
+      ${config.installation ? `<details class="disclosure password-disclosure"><summary>Change password</summary>` : ''}
       <p class="help" id="install-password-help">${config.installation ? 'Change the password you use to unlock Configure.' : 'Use at least 12 characters. You’ll need this password to edit settings from Stremio.'}</p>
       <div class="field">
         <label class="sr-only" for="install-password">${config.installation ? 'New password (optional)' : 'Private installation password'}</label>
@@ -308,9 +417,10 @@ ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
           placeholder="${config.installation ? 'New password (optional)' : 'Choose a password'}" autocomplete="new-password"
           aria-describedby="install-password-help"${signup ? ' required' : ''}>
       </div>
+      ${config.installation ? '</details>' : ''}
     </div>
     <details class="disclosure advanced">
-      <summary>Advanced options</summary>
+      <summary id="advanced-options">Advanced options</summary>
       ${streamField('FAST_STREAM_ADDON_MANIFEST', settings.FAST_STREAM_ADDON_MANIFEST, {
         visibleLabel: true, helpId: 'fast-stream-source-help'
       })}
@@ -344,11 +454,17 @@ ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
         </figure>
       </div>
     </details>
-    <button class="setup-action" type="submit">${signup ? 'Continue to install' : 'Save settings'}</button>
+    <div class="wizard-controls">
+      ${signup ? '<button type="button" class="wizard-back" data-wizard-go="1" data-wizard-only hidden>Back</button>' : ''}
+      <button class="setup-action" type="submit">${signup ? 'Continue to install' : 'Save settings'}</button>
+    </div>
+    ${signup ? '</div>' : ''}
   </section>
 </form>
+${exampleStream(config)}
+</div>
 ${installSection(config)}
-`, basePath);
+`, basePath, true);
 }
 
 function parseCheckTarget(value) {
@@ -492,23 +608,31 @@ async function readForm(req) {
 }
 
 function unlockPage(basePath, csrf, { error = '', id = '' } = {}) {
-  return layout('Unlock Configure', `<header>
-  <div class="brand">
-    <img src="${basePath}/addon-icon.png" alt="" width="64" height="64">
-    <div><h1>Unlock Configure</h1><p class="sub">Enter the password you set when installing Subs Match.</p></div>
+  return layout('Unlock Configure', `<div class="locked-scaffold" inert aria-hidden="true">
+  <header class="configure-header"><div class="configure-heading">${setupBrand(basePath)}</div></header>
+  <div class="setup-title"><h2>Configure Subs Match</h2></div>
+  <div class="configure-frame">
+    <div class="locked-skeleton"><h2>Stream sources</h2><div></div><h2>Subtitle providers</h2><div></div><h2>Subtitle languages</h2><div></div></div>
+    <div class="locked-skeleton"><h2>Stremio Web</h2><div></div></div>
   </div>
-</header>
-${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>` : ''}
-<form method="post" action="${basePath}/configure">
-  <input type="hidden" name="csrf" value="${csrf}">
-  <input type="hidden" name="login" value="1">
-  <input type="hidden" name="id" value="${escapeHtml(id)}">
-  <section>
-    <label for="unlock-password">Configuration password</label>
-    <input id="unlock-password" name="unlock_password" type="password" maxlength="256" autocomplete="current-password" required>
+</div>
+<div class="unlock-overlay">
+  <section class="unlock-card" role="dialog" aria-modal="true" aria-labelledby="unlock-title" aria-describedby="unlock-help">
+    ${setupBrand(basePath)}
+    <h1 id="unlock-title">Unlock Configure</h1>
+    <p class="sub" id="unlock-help">Enter the password you set when installing Subs Match.</p>
+    ${error ? `<p class="notice error" id="unlock-error" role="alert">${escapeHtml(error)}</p>` : ''}
+    <form method="post" action="${basePath}/configure">
+      <input type="hidden" name="csrf" value="${csrf}">
+      <input type="hidden" name="login" value="1">
+      <input type="hidden" name="id" value="${escapeHtml(id)}">
+      <label for="unlock-password">Configuration password</label>
+      <input id="unlock-password" name="unlock_password" type="password" maxlength="256" autocomplete="current-password"
+        ${error ? 'aria-invalid="true" aria-describedby="unlock-error"' : ''} required autofocus>
+      <button type="submit">Unlock</button>
+    </form>
   </section>
-  <button type="submit">Unlock</button>
-</form>`, basePath);
+</div>`, basePath, true);
 }
 
 const cookieName = 'subs_match_session';

@@ -347,6 +347,9 @@ test('creates a private install link and unlocks its saved settings with a passw
 
   const locked = await (await remote(configure)).text();
   assert.match(locked, /Unlock Configure/);
+  assert.match(locked, /role="dialog" aria-modal="true"/);
+  assert.match(locked, /class="locked-scaffold" inert aria-hidden="true"/);
+  assert.doesNotMatch(locked, /id="configure-settings"|id="STREAM_ADDON_MANIFEST"|name="SUBDL_API_KEY"/);
   assert.doesNotMatch(locked, /streams\.example|fixture-provider-secret|configure-settings/);
   assert.equal((await post(remote, `${configure}/reveal`, { csrf: setupCsrf, field: 'SUBDL_API_KEY' })).status, 403);
   const login = (value, options) => post(remote, configure, {
@@ -423,7 +426,13 @@ test('public Configure creates separate installations with independent settings 
   });
   const publicPage = await (await remote('/configure')).text();
   assert.match(publicPage, /Continue to install/);
-  assert.match(publicPage, /<details class="disclosure advanced">\s*<summary>Advanced options<\/summary>/);
+  assert.equal((publicPage.match(/class="setup-step" data-setup-step=/g) ?? []).length, 3);
+  assert.equal((publicPage.match(/<div class="web-stream">/g) ?? []).length, 1);
+  assert.match(publicPage, /Add provider/);
+  assert.ok(publicPage.indexOf('id="streams"') < publicPage.indexOf('id="providers"'));
+  assert.ok(publicPage.indexOf('id="providers"') < publicPage.indexOf('id="languages"'));
+  assert.match(publicPage, /data-required-fields="LANGUAGES"/);
+  assert.match(publicPage, /<details class="disclosure advanced">\s*<summary id="advanced-options">Advanced options<\/summary>/);
   assert.match(publicPage, /name="STREAM_SOURCE_TIMEOUT_SECONDS" type="number"\s+min="1" max="30" step="1" value="15"/);
   assert.doesNotMatch(publicPage, /owner\.example|owner-fixture-key/);
   assert.match(await (await fetch(origin + '/configure')).text(), /https:\/\/owner\.example/);

@@ -1,0 +1,84 @@
+body.configure-theme{
+  color-scheme:light;
+  --bg:#f4f8ff;--surface:#fff;--field:#fff;--tint:#e2edff;--line:#b8c8dd;--field-line:#7188a6;
+  --text:#101f36;--muted:#425774;--accent:#0752a7;--brand:#075dbd;--brand-hover:#084e9c;
+  background:var(--bg)
+}
+.configure-theme main{max-width:1260px;padding:26px 40px 38px}
+.configure-theme :focus-visible{outline-color:#1466c7}
+.configure-theme ::selection{background:var(--brand);color:#fff}
+.configure-theme input::placeholder,.configure-theme textarea::placeholder{color:#526886}
+.configure-theme button:not(.secondary):not(.language-toggle):not(.visibility-toggle):not(.step-link):not(.provider-remove):not(.wizard-back),.configure-theme .install-link{color:#fff;border-radius:4px}
+.configure-theme .secondary{color:var(--text);border-color:var(--field-line)}
+.configure-theme .secondary:hover{background:#d3e3fc}
+.configure-theme .field-error{color:#a1272e}
+.configure-theme .notice.error{border-color:#b56266;background:#fff0f1;color:#781c23}
+.configure-theme .setup{border:0;background:none;padding:0}
+.configure-theme .configure-header{border:0;margin:0;padding:0}
+.configure-theme .configure-heading{border-bottom:1px solid var(--line);padding-bottom:17px}
+.setup-brand{display:flex;align-items:center;gap:10px;font-weight:750}
+.setup-brand img{width:37px;height:37px;display:block}
+.setup-title{padding:38px 0 25px}
+.setup-title h1{font-size:3.65rem;line-height:1.04;letter-spacing:-.035em;margin:0 0 10px}
+.setup-title h1 span{color:var(--brand)}
+.setup-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);margin:0 0 30px}
+.setup-steps .step-link{min-height:50px;background:transparent;color:var(--muted);border:0;border-radius:0;padding:10px 12px;text-align:start;font-weight:500;line-height:1.3}
+.setup-steps .step-link + .step-link{border-inline-start:1px solid var(--line)}
+.setup-steps .step-link[aria-current=step]{background:var(--tint);box-shadow:inset 0 -3px 0 var(--brand);color:var(--text);font-weight:750}
+.setup-steps .step-link:hover{background:#edf3ff}
+.setup-steps .step-link[aria-current=step]:hover{background:var(--tint)}
+.step-link span{font-size:.77em;font-variant-numeric:tabular-nums;margin-inline-end:.65em;color:#3e5b7f}
+.configure-theme .configure-frame{grid-template-columns:minmax(0,1fr) minmax(0,.84fr);gap:clamp(28px,5vw,64px)}
+.configure-theme .configure-frame .setup{padding:0}
+.configure-theme .setup-group + .setup-group{margin-top:20px;padding-top:18px}
+.configure-theme .setup-group h2{font-size:1.15rem}
+.configure-theme .step-heading{font-size:1.85rem;letter-spacing:-.027em;line-height:1.15;margin:0 0 6px}
+.step-intro{margin:0 0 18px;color:var(--muted)}
+.setup-step + .setup-step{margin-top:24px;padding-top:22px;border-top:1px solid var(--line)}
+[data-guided-setup] .setup-step{margin-top:0;padding-top:0;border:0}
+.setup-step[data-setup-step="0"] .setup-group:first-of-type h2{margin-top:12px}
+.wizard-controls{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:22px}
+.wizard-controls button{min-height:44px}
+.wizard-back{color:var(--accent);border:0;background:transparent;text-decoration:underline;text-underline-offset:.2em;padding-inline:0}
+.wizard-back:hover{background:transparent;color:var(--text)}
+.configure-theme .setup-action{margin-top:0}
+.configure-theme [data-provider-field]{padding:10px 0;border-bottom:1px solid var(--line)}
+.provider-header{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:32px}
+.provider-header .label-line{margin-bottom:0}
+.provider-remove{background:none;color:var(--accent);border:0;padding:3px 0;min-height:44px;text-decoration:underline;text-underline-offset:.2em;font-size:.875rem;font-weight:550;flex:none}
+.provider-remove:hover{background:none;color:var(--text)}
+.configure-theme .provider-picker summary{min-height:44px;padding-block:9px}
+.web-example{margin:0;min-width:0}
+.web-example figcaption{font-size:.875rem;font-weight:700;margin-bottom:8px;color:var(--muted)}
+.web-panel{background:#292c35;border-radius:16px;padding:20px 21px;color:#f1f3f7}
+.web-group{color:#c1c6d0;text-transform:uppercase;font-size:.73rem;letter-spacing:.045em;font-weight:650;margin-bottom:14px}
+.web-stream{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:8px;align-items:center}
+.web-text{min-width:0}.web-text pre{margin:0;font:inherit;font-size:.83rem;color:#c7ccd5;overflow-wrap:anywhere;white-space:pre-wrap}
+.web-text b{display:block;font-size:.95rem;color:#f2f3f6;margin-bottom:2px}.web-text b small{font-size:.65rem}
+.placement{margin:13px 0 0;border:0;border-top:1px solid var(--line);padding:10px 0 0}
+.placement legend{padding:0 7px 0 0;color:var(--muted);font-size:.8rem;font-weight:650}
+.placement-options{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:5px}
+.placement label{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:5px 4px;border:1px solid var(--line);border-radius:4px;color:var(--muted);font-size:.78rem}
+.placement label:has(input:checked){background:var(--tint);border-color:var(--brand);color:var(--text)}
+.placement label input{accent-color:var(--brand);margin:0;flex-shrink:0}
+.locked-scaffold{opacity:.85}
+.locked-scaffold .configure-frame{min-height:42vh}
+.locked-skeleton{border-top:1px solid var(--line);padding-block:14px}
+.locked-skeleton div{height:44px;background:white;border:1px solid var(--line);border-radius:4px;margin:12px 0}
+.unlock-overlay{position:fixed;inset:0;overflow:auto;display:grid;align-items:safe center;justify-items:center;padding:22px;background:#102745a8;z-index:5}
+.unlock-card{width:min(100%,440px);padding:26px;border-radius:14px;background:var(--surface);box-shadow:0 18px 50px #091a3a45;margin:0}
+.unlock-card h1{font-size:1.8rem;line-height:1.12;margin:18px 0 8px}
+.unlock-card .sub{margin-bottom:19px}
+.unlock-card .notice{margin:0 0 12px}
+.unlock-card form label{display:block;margin-bottom:6px}
+.unlock-card form button{margin-top:17px;width:100%;min-height:44px}
+@media(max-width:750px){
+  .configure-theme main{padding:20px 20px 30px}
+  .setup-title{padding:25px 0 19px}
+  .setup-title h1{font-size:2.55rem}
+  .configure-theme .configure-frame{display:grid;grid-template-columns:1fr;gap:28px}
+  .configure-theme .step-heading{font-size:1.55rem}
+  .setup-steps .step-link{padding:6px 8px}
+  .step-link span{display:block;margin:0 0 2px}
+  .configure-theme .setup-action{width:100%}
+}
