@@ -314,4 +314,7 @@ function setupForm(form) {
 }
 
 const form = document.getElementById('configure-settings');
-if (form) setupForm(form);
+if (form) {
+  setupForm(form);
+  form.dataset.uiReady = '';
+}

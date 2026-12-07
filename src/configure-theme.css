@@ -21,7 +21,7 @@ body.configure-theme{
 .setup-title{padding:38px 0 25px}
 .setup-title h1{font-size:3.65rem;line-height:1.04;letter-spacing:-.035em;margin:0 0 10px}
 .setup-title h1 span{color:var(--brand)}
-.setup-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);margin:0 0 30px}
+.setup-steps{display:none;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--line);margin:0 0 30px}
 .setup-steps .step-link{min-height:50px;background:transparent;color:var(--muted);border:0;border-radius:0;padding:10px 12px;text-align:start;font-weight:500;line-height:1.3}
 .setup-steps .step-link + .step-link{border-inline-start:1px solid var(--line)}
 .setup-steps .step-link[aria-current=step]{background:var(--tint);box-shadow:inset 0 -3px 0 var(--brand);color:var(--text);font-weight:750}
@@ -82,3 +82,15 @@ body.configure-theme{
   .step-link span{display:block;margin:0 0 2px}
   .configure-theme .setup-action{width:100%}
 }
+
+
+/* Match the hydrated layout before configure/fields.js is available. The
+   head marker is absent without JS and removed if initialization fails. */
+html[data-configure-js] .setup-steps{display:grid}
+html[data-configure-js] [data-wizard]:not([data-guided-setup]) [data-setup-step]:not([data-setup-step="0"]){display:none}
+html[data-configure-js] [data-wizard]:not([data-guided-setup]) [data-setup-step="0"] [data-wizard-only][hidden]{display:flex!important}
+html[data-configure-js] [data-configure-form]:not([data-ui-ready]) [data-provider-field][data-configured="false"]{display:none}
+html[data-configure-js] [data-configure-form]:not([data-ui-ready]) [data-initial-picker="true"][hidden]{display:block!important}
+html[data-configure-js] [data-configure-form]:not([data-ui-ready]) .language-toolbar[hidden]{display:flex!important}
+html[data-configure-js] [data-configure-form]:not([data-ui-ready]) .provider-remove[hidden]{display:block!important}
+html[data-configure-js] .configure-frame:has([data-configure-form]:not([data-ui-ready])) [data-preview-controls][hidden]{display:block!important}

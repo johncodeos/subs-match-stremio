@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
@@ -91,7 +92,10 @@ test('local settings are saved privately, applied in place, and survive a restar
   assert.deepEqual([...html.matchAll(/type="checkbox" name="LANGUAGES" value="([a-z]{2})"/g)].map((match) => match[1]),
     ['en', 'ru', 'it', 'pt', 'es', 'fr', 'de', 'pl', 'ro', 'el', 'tr', 'ar']);
   assert.match(html, /<input type="checkbox" name="LANGUAGES" value="el" checked>/);
-  assert.match(page.headers.get('Content-Security-Policy'), /script-src 'self'; connect-src 'self'/);
+  const prepaint = html.match(/<script>([^<]+)<\/script>/)?.[1];
+  assert.ok(prepaint && prepaint.includes('dataset.configureJs'));
+  const hash = createHash('sha256').update(prepaint).digest('base64');
+  assert.ok(page.headers.get('Content-Security-Policy').includes("script-src 'self' 'sha256-" + hash + "'; connect-src 'self'"));
   const script = await fetch(origin + '/configure/fields.js');
   assert.equal(script.status, 200);
   assert.match(script.headers.get('Content-Type'), /^text\/javascript/);
@@ -426,6 +430,8 @@ test('public Configure creates separate installations with independent settings 
   });
   const publicPage = await (await remote('/configure')).text();
   assert.match(publicPage, /Continue to install/);
+  assert.match(publicPage, /data-wizard-go="0" aria-current="step"/);
+  assert.match(publicPage, /data-initial-picker="true" open hidden/);
   assert.equal((publicPage.match(/class="setup-step" data-setup-step=/g) ?? []).length, 3);
   assert.equal((publicPage.match(/<div class="web-stream">/g) ?? []).length, 1);
   assert.match(publicPage, /Add provider/);

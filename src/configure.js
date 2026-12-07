@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseOffset } from './confirmations.js';
 import { installPath, validPassword, verifyInstallationPassword } from './installation.js';
@@ -10,6 +10,10 @@ import { InvalidSettings, fields, isLive, matchLabelPositions, setupRequirements
 const maxFormSize = 32 * 1024;
 const fieldsScript = readFileSync(new URL('./configure-fields.js', import.meta.url));
 const configureStyle = readFileSync(new URL('./configure-theme.css', import.meta.url), 'utf8');
+// Reserve the JS layout before the body is painted. If the deferred script
+// cannot initialize, reveal the original server form so it remains usable.
+const configureBootstrap = "document.documentElement.dataset.configureJs='';document.addEventListener('DOMContentLoaded',()=>{if(!document.querySelector('[data-configure-form][data-ui-ready]'))delete document.documentElement.dataset.configureJs},{once:true});";
+const configureBootstrapHash = createHash('sha256').update(configureBootstrap).digest('base64');
 // Put English first, then follow Torrentio's Priority Language order.
 const configureLanguageOrder = ['en', 'ru', 'it', 'pt', 'es', 'fr', 'de', 'pl', 'ro', 'el', 'tr', 'ar'];
 
@@ -21,7 +25,7 @@ function matchExamples(lang) {
 const headers = {
   'Cache-Control': 'no-store',
   'Content-Type': 'text/html; charset=utf-8',
-  'Content-Security-Policy': "default-src 'none'; img-src 'self'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  'Content-Security-Policy': `default-src 'none'; img-src 'self'; script-src 'self' 'sha256-${configureBootstrapHash}'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
   // Chrome needs the same-origin Origin header on an HTML form POST.
   'Referrer-Policy': 'same-origin',
   'X-Content-Type-Options': 'nosniff'
@@ -44,7 +48,7 @@ function streamField(name, value, { visibleLabel = false, helpId = '' } = {}) {
 
 function apiKeyField(name, settings, help) {
   const saved = Boolean(settings[name]);
-  return `<div class="field" data-provider-field>
+  return `<div class="field" data-provider-field data-configured="${saved}">
     <div class="provider-header">
       <div class="label-line"><label for="${name}">${fields[name]}</label>${saved ? '<span class="saved-tag">Saved</span>' : ''}</div>
       <button type="button" class="provider-remove" data-remove-provider="${name}" aria-label="Remove ${fields[name].replace(' API key', '')}" hidden>Remove</button>
@@ -73,7 +77,7 @@ const subtitleProviders = [
   ['SUBSOURCE_API_KEY', 'SubSource', '<a href="https://subsource.net/api-docs" target="_blank" rel="noreferrer">Get a SubSource API key</a> under API &amp; Plans in your account.']
 ];
 
-function layout(title, content, basePath = '', configureTheme = false) {
+function layout(title, content, basePath = '', configureTheme = false, firstPaint = false) {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -230,6 +234,7 @@ button:hover{background:var(--brand-hover)}
 @media(max-width:480px){main,main:has(.setup){padding:26px 16px}.setup,section{padding:17px}.brand{gap:12px}.brand img{width:48px;height:48px}.label-position{grid-template-columns:1fr;gap:10px}.status{display:block}.mode{display:block}.install-actions>*{width:100%;justify-content:center}}
 ${configureTheme ? configureStyle : ''}
 </style>
+${firstPaint ? `<script>${configureBootstrap}</script>` : ''}
 </head>
 <body${configureTheme ? ' class="configure-theme"' : ''}>
 <main>
@@ -322,6 +327,8 @@ function page(config, csrf, { error = '', saved = false, basePath = '', signup =
   const { min, max, default: defaultTimeout } = streamSourceTimeoutSeconds;
   const live = isLive(config);
   const examples = matchExamples(config.languages?.[0] ?? 'el');
+  const selectedCount = config.languages.length;
+  const savedProviderCount = subtitleProviders.filter(([name]) => settings[name]).length;
   const ready = live ? 'Ready to match subtitles for movies and episodes.'
     : 'Add a stream add-on link and at least one subtitle API key to start matching your library.';
   return layout('Configure', `<header class="configure-header">
@@ -338,15 +345,15 @@ function page(config, csrf, { error = '', saved = false, basePath = '', signup =
   ${signup ? '' : `<p class="status"><strong class="mode">${live ? 'Live mode' : 'Setup needed'}</strong><span>${ready}</span></p>`}
 </header>
 ${signup ? `<div class="setup-title"><h1>Set up Subs Match<span>.</span></h1><p class="sub">Find subtitles that match the release, before you press play.</p></div>
-<nav class="setup-steps" aria-label="Setup steps" data-wizard-nav hidden>
-  <button type="button" class="step-link" data-wizard-go="0"><span>01</span>Connections</button>
+<nav class="setup-steps" aria-label="Setup steps" data-wizard-nav>
+  <button type="button" class="step-link" data-wizard-go="0" aria-current="step"><span>01</span>Connections</button>
   <button type="button" class="step-link" data-wizard-go="1"><span>02</span>Languages</button>
   <button type="button" class="step-link" data-wizard-go="2"><span>03</span>Install</button>
 </nav>` : ''}
 ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
     : saved ? '<p class="notice" role="status">Settings saved. They apply to the next stream search.</p>' : ''}
 <div class="configure-frame">
-<form id="configure-settings" method="post" action="${basePath}/configure" autocomplete="off"${signup ? ' data-wizard' : ''}>
+<form id="configure-settings" data-configure-form method="post" action="${basePath}/configure" autocomplete="off"${signup ? ' data-wizard' : ''}>
   <script src="${basePath}/configure/fields.js" defer></script>
   <input type="hidden" name="csrf" value="${csrf}">
   <section class="setup" aria-label="Add-on settings">
@@ -370,8 +377,8 @@ ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
       <h2 id="providers">Subtitle providers <span class="required-mark" aria-hidden="true">*</span></h2>
       <p class="help">Add at least one provider to search for subtitles.</p>
       ${subtitleProviders.map(([name, , help]) => apiKeyField(name, settings, help)).join('')}
-      <details class="disclosure provider-picker" id="provider-picker" hidden>
-        <summary id="provider-picker-summary">Add provider</summary>
+      <details class="disclosure provider-picker" id="provider-picker" data-initial-picker="${savedProviderCount < subtitleProviders.length}"${savedProviderCount === 0 ? ' open' : ''} hidden>
+        <summary id="provider-picker-summary"${savedProviderCount === 0 ? ' hidden' : ''}>Add provider</summary>
         <label class="sr-only" for="add-provider">Subtitle provider</label>
         <select id="add-provider">
           <option value="">Choose a provider</option>
@@ -386,8 +393,8 @@ ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
       <h2 id="languages">Subtitle languages <span class="required-mark" aria-hidden="true">*</span></h2>
       <p class="help">Matches and embedded detection run for the languages you pick.</p>
       <div class="language-toolbar" hidden>
-        <span class="language-count" data-language-count></span>
-        <button class="language-toggle" type="button" data-language-toggle></button>
+        <span class="language-count" data-language-count>${selectedCount} of ${configureLanguageOrder.length} selected</span>
+        <button class="language-toggle" type="button" data-language-toggle>${selectedCount === configureLanguageOrder.length ? 'Clear all' : 'Select all'}</button>
       </div>
       ${languageField(config.languages)}
       <div class="field original-language-option">
@@ -464,7 +471,7 @@ ${error ? `<p class="notice error" role="alert">${escapeHtml(error)}</p>`
 ${exampleStream(config)}
 </div>
 ${installSection(config)}
-`, basePath, true);
+`, basePath, true, true);
 }
 
 function parseCheckTarget(value) {
