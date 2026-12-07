@@ -37,6 +37,12 @@ For a new hosted installation, add a stream add-on manifest and at least one sub
 
 **Upgrading from Greek Sub Match.** Subs Match v0.4.0 uses a new Stremio add-on ID. If **Addons → Installed** still shows **Greek Sub Match**, open **Configure** on that entry and unlock your existing settings. Use its install link to add **Subs Match**. Once **Subs Match** appears in Stremio, uninstall **Greek Sub Match** to avoid duplicate streams. Reusing your existing installation preserves your stream sources, keys, and saved subtitle timings.
 
+### Include streams without subtitles
+
+In Stremio, open **Addons → Installed → Subs Match → Configure**. Under **Subtitle languages**, turn on **Include unsubtitled streams for titles in my languages** and save. This setting is off by default and applies per installation. No reinstall is needed.
+
+For example, if you select only Greek, movies and series originally made in Greek can appear in the **Matched shortlist** even when a stream has no matching Greek subtitles. Subtitle matches still appear first. Titles in other or unknown languages still require a match. **All streams, matches first** already shows unmatched streams, so the checkbox does not change that mode.
+
 ### Speed and results
 
 In **Configure → Advanced options**, **Stream source timeout (seconds)** sets how long Subs Match waits for each full stream source. It defaults to 15 seconds and accepts whole numbers from 1 to 30. Subtitle searches and media checks can add time. If no full source returns streams and a request times out or fails temporarily, Subs Match retries that request once within the same load, for at most eight additional seconds. Successful empty replies and rate limits do not trigger this retry.
@@ -179,7 +185,7 @@ Other languages use the same wording with their own flag and name — `🇫🇷 
 
 **Stream list.** By default the **Matched shortlist** shows up to 12 streams with matching or embedded subtitles. Both list modes collapse duplicate playback sources. When the shortlist is empty, a message opens the title check. Choose **All streams, matches first** to see the full list of distinct streams.
 
-**Original-language streams.** Turn on **Include unsubtitled streams for titles in my languages** in Configure to include playable streams in the matched shortlist if TMDB confirms that a movie or series was originally made in one of your selected subtitle languages. Subtitle matches still appear first. Unknown or other languages keep the regular filter. This is title-level metadata, not a check of an individual file’s audio tracks. Self-hosts can enable the checkbox with a TMDB v3 `TMDB_API_KEY` in the server environment or a systemd credential named `tmdb-original-language`.
+**Original-language detection.** Subs Match uses the title’s original language from TMDB. It does not confirm the audio language of each individual release. On self-hosted installs, the checkbox is available when the server has a TMDB v3 `TMDB_API_KEY` or a systemd credential named `tmdb-original-language`.
 
 **Checking a title.** Open **Check a movie or episode** in Configure and paste a Stremio detail link, IMDb ID, or TMDB ID. You get the stream count, each subtitle provider's status, and the release details behind the best matches.
 
