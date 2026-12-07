@@ -245,3 +245,17 @@ test('a shared-profile media probe does not retry permission errors or rate limi
     assert.deepEqual(await probe.inspect({ url: 'https://media.example/video.mkv' }), { failed: true, retryable });
   }
 });
+
+test('recovery uses its longer timeout but still honors its shared deadline', async () => {
+  const signal = AbortSignal.abort();
+  let called = 0;
+  const probe = createEmbeddedProbe({ fetcher: async (_, options) => {
+    called++;
+    assert.equal(options.signal.aborted, true);
+    options.signal.throwIfAborted();
+  } });
+  assert.deepEqual(await probe.inspect({ url: 'https://files.example/movie.mkv' }, {
+    timeout: 4000, signal
+  }), { failed: true, retryable: true });
+  assert.equal(called, 1);
+});

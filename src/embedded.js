@@ -250,10 +250,11 @@ export function filenameLanguageHints(stream) {
   });
 }
 
-async function fetchRange(url, fetcher, range, limit, headers, requirePartial) {
+async function fetchRange(url, fetcher, range, limit, headers, requirePartial, { timeout = probeTimeout, signal } = {}) {
+  const deadline = AbortSignal.timeout(timeout);
   const response = await fetcher(new URL(url), {
     headers: { ...headers, Range: range },
-    signal: AbortSignal.timeout(probeTimeout)
+    signal: signal ? AbortSignal.any([signal, deadline]) : deadline
   });
   if (!response.ok) {
     await response.body?.cancel();
@@ -308,21 +309,21 @@ export function openProbeCache(file) {
 export function createEmbeddedProbe({ fetcher = fetch, head = headLimit, tail = tailLimit, cache } = {}) {
   // Resolves the embedded subtitle languages when the container is readable and undefined otherwise.
   // Network failures reject so they are retried instead of cached as "unknown".
-  const load = async (stream) => {
+  const load = async (stream, options) => {
     const url = typeof stream?.url === 'string' ? stream.url : '';
     if (!/^https?:\/\//i.test(url) || /\.m3u8(\?|$)/i.test(url)) return undefined;
     const headers = stream.behaviorHints?.proxyHeaders?.request;
-    const first = await fetchRange(url, fetcher, `bytes=0-${head - 1}`, head, headers, false);
+    const first = await fetchRange(url, fetcher, `bytes=0-${head - 1}`, head, headers, false, options);
     let { tracks, known, needsTail, moovStart, isSubtitle } = readContainer(first);
     if (!known && moovStart != null) {
-      const part = await fetchRange(url, fetcher, `bytes=${moovStart}-${moovStart + tail - 1}`, tail, headers, true);
+      const part = await fetchRange(url, fetcher, `bytes=${moovStart}-${moovStart + tail - 1}`, tail, headers, true, options);
       if (part) {
         const more = readContainer(part);
         if (more.known) ({ tracks, known, isSubtitle } = more);
       }
     }
     if (!known && needsTail) {
-      const last = await fetchRange(url, fetcher, `bytes=-${tail}`, tail, headers, true);
+      const last = await fetchRange(url, fetcher, `bytes=-${tail}`, tail, headers, true, options);
       const parsed = last && findMoov(last);
       if (parsed) ({ tracks, known, isSubtitle } = { tracks: parsed, known: true, isSubtitle: (track) => track.subtitle });
     }
@@ -331,13 +332,13 @@ export function createEmbeddedProbe({ fetcher = fetch, head = headLimit, tail = 
     return result;
   };
   const cachedLoad = cached(load, { ttl: 10 * 60_000, capacity: 200 });
-  const inspect = async (stream) => {
+  const inspect = async (stream, options) => {
     const url = typeof stream?.url === 'string' ? stream.url : '';
     if (!url) return { languages: undefined };
     const saved = cache?.get(url);
     if (Array.isArray(saved)) return { languages: saved };
     try {
-      return { languages: await cachedLoad(url, stream) };
+      return { languages: await cachedLoad(url, stream, options) };
     } catch (error) {
       const status = error?.status;
       // Do not immediately retry expired URLs, permission failures or rate limits.

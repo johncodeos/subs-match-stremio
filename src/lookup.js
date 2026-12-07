@@ -11,6 +11,9 @@ const fastSourceTimeoutMs = 5000;
 const probeBudget = 16;
 const probeConcurrency = 6;
 const probeRetryBudget = 3;
+const probeExtraBudget = 8;
+const recoveryProbeTimeout = 4000;
+const recoveryBudgetMs = 6500;
 
 function rowScore({ matches, embeddedLangs }) {
   return Math.max(matches[0]?.score ?? 0, embeddedLangs.length ? 2 : 0);
@@ -18,10 +21,10 @@ function rowScore({ matches, embeddedLangs }) {
 
 // Kick off container probes as soon as stream URLs are known so they overlap the
 // subtitle provider searches. The budget covers the top streams by upstream order.
-async function inspectProbe(probe, stream) {
-  if (typeof probe.inspect === 'function') return probe.inspect(stream);
+async function inspectProbe(probe, stream, options) {
   try {
-    return { languages: await probe(stream) };
+    if (typeof probe.inspect === 'function') return await probe.inspect(stream, options);
+    return { languages: await probe(stream, options) };
   } catch {
     return { failed: true, retryable: true };
   }
@@ -39,9 +42,10 @@ async function probeStreams(streams, probe, languages) {
     if (languages.every((code) => hinted.includes(code))) continue;
     seen.add(url);
     candidates.push(stream);
-    if (candidates.length >= probeBudget) break;
+    if (candidates.length >= probeBudget + probeExtraBudget + 1) break;
   }
-  const queue = candidates.values();
+  const first = candidates.slice(0, probeBudget);
+  const queue = first.values();
   const worker = async () => {
     for (const stream of queue) {
       const result = await inspectProbe(probe, stream);
@@ -49,18 +53,33 @@ async function probeStreams(streams, probe, languages) {
       if (result.languages !== undefined) results.set(stream.url, result.languages);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(probeConcurrency, candidates.length) }, worker));
-  return { results, failures };
+  await Promise.all(Array.from({ length: Math.min(probeConcurrency, first.length) }, worker));
+  return { results, failures, remaining: candidates.slice(probeBudget), unchecked: false };
 }
 
-async function retryFailedProbes(probed, probe) {
-  const batch = [...probed.failures.values()]
-    .filter(({ retryable }) => retryable).slice(0, probeRetryBudget);
-  await Promise.all(batch.map(async ({ stream }) => {
-    const result = await inspectProbe(probe, stream);
-    if (!result.failed) probed.failures.delete(stream.url);
-    if (result.languages !== undefined) probed.results.set(stream.url, result.languages);
-  }));
+async function recoverProbes(probed, probe) {
+  const retries = [...probed.failures.values()]
+    .filter(({ retryable }) => retryable).slice(0, probeRetryBudget)
+    .map(({ stream }) => stream);
+  const remaining = probed.remaining.slice(0, probeExtraBudget);
+  const batch = [...retries, ...remaining];
+  const queue = batch.values();
+  const signal = AbortSignal.timeout(recoveryBudgetMs);
+  const options = { timeout: recoveryProbeTimeout, signal };
+  probed.unchecked = probed.remaining.length > remaining.length;
+  const worker = async () => {
+    for (const stream of queue) {
+      if (signal.aborted) {
+        probed.unchecked = true;
+        break;
+      }
+      const result = await inspectProbe(probe, stream, options);
+      if (result.failed) probed.failures.set(stream.url, { stream, retryable: result.retryable });
+      else probed.failures.delete(stream.url);
+      if (result.languages !== undefined) probed.results.set(stream.url, result.languages);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(probeConcurrency, batch.length) }, worker));
 }
 
 function markEmbedded(rows, probed, languages) {
@@ -235,8 +254,8 @@ export function createLookup({ config, providers, fetcher, confirmations, logger
     const probed = await probing;
     markEmbedded(rows, probed.results, languages);
     const isMatched = ({ matches, embeddedLangs }) => matches.length > 0 || embeddedLangs.length > 0;
-    if (!rows.some(isMatched) && probed.failures.size) {
-      await retryFailedProbes(probed, probe);
+    if (!rows.some(isMatched) && (probed.failures.size || probed.remaining.length)) {
+      await recoverProbes(probed, probe);
       markEmbedded(rows, probed.results, languages);
     }
 
@@ -244,7 +263,7 @@ export function createLookup({ config, providers, fetcher, confirmations, logger
     const selected = config.shortlist !== false ? matchedRows.slice(0, shortlistLimit) : rows;
     return {
       video, rows, selected, matchedRows, upstreamFailures, sets, searchedMore,
-      sourceCount: streams.length, languages, probeFailures: probed.failures.size
+      sourceCount: streams.length, languages, probeFailures: probed.failures.size, uncheckedProbes: probed.unchecked
     };
   };
 }
@@ -259,7 +278,7 @@ export function emptyResult(report) {
   if (report.upstreamFailures || report.sets.some(({ available, extraFailed }) => !available || extraFailed)) {
     return { title: 'Match check incomplete', detail: 'No matches found in the available results. A provider search failed.' };
   }
-  if (report.probeFailures) {
+  if (report.probeFailures || report.uncheckedProbes) {
     return { title: 'Match check incomplete', detail: 'Some video files could not be checked for embedded subtitles. Try again.' };
   }
   if (report.sets.some(({ candidates }) => candidates.length)) {

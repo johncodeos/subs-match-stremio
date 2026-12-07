@@ -581,9 +581,15 @@ const noCaptionCandidates = () => Response.json({
 test('a transient embedded check is retried and shows Greek on the first Stremio request', async (t) => {
   let checks = 0;
   const probe = Object.assign(async () => undefined, {
-    inspect: async () => ++checks === 1
-      ? { failed: true, retryable: true }
-      : { languages: ['el'] }
+    inspect: async (_, options) => {
+      if (++checks === 1) {
+        assert.equal(options, undefined);
+        return { failed: true, retryable: true };
+      }
+      assert.equal(options.timeout, 4000);
+      assert.equal(options.signal.aborted, false);
+      return { languages: ['el'] };
+    }
   });
   const get = await listen(t, { manifestUrls: [apiManifest], apiKey: 'fixture', shortlist: true }, {
     fetcher: async (url) => url.host === 'streams.example'
@@ -639,4 +645,30 @@ test('a confirmed embedded match avoids retrying failures on other streams', asy
   assert.equal(streams.length, 1);
   assert.match(streams[0].description, /🇬🇷 Embedded/);
   assert.equal(failedChecks, 1);
+});
+
+test('the first stream request can find Greek outside the initial probe shortlist', async (t) => {
+  const sources = Array.from({ length: 28 }, (_, i) => ({
+    ...source, url: `https://streams.example/video-${i}.mp4`
+  }));
+  const checked = [];
+  const probe = Object.assign(async () => undefined, {
+    inspect: async (stream, options) => {
+      checked.push(stream.url);
+      const position = sources.findIndex((entry) => entry.url === stream.url);
+      if (position >= 16) assert.equal(options.timeout, 4000);
+      return { languages: position === 19 ? ['el'] : [] };
+    }
+  });
+  const get = await listen(t, { manifestUrls: [apiManifest], apiKey: 'fixture', shortlist: true }, {
+    fetcher: async (url) => url.host === 'streams.example'
+      ? Response.json({ streams: sources }) : noCaptionCandidates(),
+    probe
+  });
+  const first = await (await get(video)).json();
+  assert.equal(first.streams.length, 1);
+  assert.equal(first.streams[0].url, sources[19].url);
+  assert.match(first.streams[0].description, /🇬🇷 Embedded/);
+  assert.equal(checked.length, 24);
+  assert.equal(checked.includes(sources[24].url), false);
 });
